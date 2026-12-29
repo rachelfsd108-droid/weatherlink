@@ -115,9 +115,12 @@ function clothing(f) {
   const brand = el('a', null, { class: 'brand', href: '/' }, icon('logo'), el('span', null, {}, el('b', SITE.name), el('small', SITE.slogan)));
   $('header').append(brand, nav);
   document.title = document.title ? `${document.title} | ${SITE.name}` : SITE.name;
+  // Visitors see no way in. The small lock shows only in a browser where the manager has signed in; the password is the real guard.
+  let manager = false;
+  try { manager = localStorage.getItem('manager') === '1'; } catch { /* storage is off */ }
   addEventListener('DOMContentLoaded', () => {
     document.body.append(el('footer', null, {}, el('div', null, { class: 'wrap' },
-      withIcon('span', 'station', `${SITE.slogan} – ${SITE.about}`), withIcon('a', 'lock', 'כניסת מנהל', { href: '/admin' }))));
+      withIcon('span', 'station', `${SITE.slogan} – ${SITE.about}`), ...(manager ? [el('a', null, { href: '/admin', class: 'manage', 'aria-label': 'ניהול האתר', title: 'ניהול האתר' }, icon('lock'))] : []))));
   });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 })();
