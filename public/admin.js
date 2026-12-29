@@ -54,6 +54,23 @@ function renderCompare(rows) {
 }
 const none = (text) => el('li', text);
 
+let postPage = 0;
+async function loadPosts() {
+  const q = encodeURIComponent($('postSearch').value.trim()), rows = [];
+  let more = false;
+  // Reloads every page that is open, so a deletion does not fold the list back.
+  for (let p = 0; p <= postPage; p++) {
+    const part = await api(`/api/admin/posts?page=${p}&q=${q}`);
+    rows.push(...part.posts);
+    more = part.more;
+    if (!more) break;
+  }
+  $('approved').replaceChildren(...(rows.length ? rows.map((p) => postRow(p, false)) : [none(q ? 'לא נמצאו הודעות.' : 'עוד לא פורסמו הודעות.')]));
+  $('postMore').hidden = !more;
+}
+$('postFind').addEventListener('submit', (e) => { e.preventDefault(); postPage = 0; loadPosts().catch((err) => say(err.message)); });
+$('postMore').addEventListener('click', () => { postPage++; loadPosts().catch((err) => { postPage--; say(err.message); }); });
+
 async function load() {
   const s = await api('/api/admin/state');
   $('login').hidden = true;
@@ -74,7 +91,7 @@ async function load() {
   $('guestPhotos').replaceChildren(...(s.guestPhotos.length ? s.guestPhotos.map((p) => el('figure', null, {}, el('img', null, { src: `/api/admin/guest-photo?id=${p.id}`, alt: p.caption, loading: 'lazy' }), withIcon('figcaption', 'user', `${p.caption}, ${p.name}, ${ago(p.t)}`),
     el('div', null, { class: 'row' }, button('ok', 'אישור', () => act('guest-photo-approve', { id: p.id }, 'התמונה עלתה לאתר.')), deleteButton(() => act('guest-photo-delete', { id: p.id }, 'התמונה נמחקה.'))))) : [el('p', 'אין תמונות שמחכות.')]));
   $('contacts').replaceChildren(...(s.contacts.length ? s.contacts.map((c) => el('li', null, {}, el('b', c.name), el('small', [c.reply, ago(c.t)].filter(Boolean).join(', ')), el('p', c.body), el('div', null, { class: 'row' }, deleteButton(() => act('contact-delete', { id: c.id }, 'הפנייה נמחקה.'))))) : [none('אין פניות.')]));
-  $('approved').replaceChildren(...(s.approved.length ? s.approved.map((p) => postRow(p, false)) : [none('עוד לא פורסמו הודעות.')]));
+  await loadPosts();
   $('newsList').replaceChildren(...s.news.map((n) => el('li', null, {}, el('b', n.title), el('small', `${ago(n.t)}${n.pop ? ', קופצת באתר' : ''}`), el('div', null, { class: 'row' }, deleteButton(() => act('news-delete', { id: n.id }, 'החדשה נמחקה.'))))));
   $('photoList').replaceChildren(...s.photos.map((p) => el('figure', null, {}, el('img', null, { src: `/photo/${p.id}`, alt: p.caption, loading: 'lazy' }), withIcon('figcaption', 'camera', p.caption), deleteButton(() => act('photo-delete', { id: p.id }, 'התמונה נמחקה.')))));
   if (s.message && !$('mTitle').value && !$('mText').value) { $('mTitle').value = s.message.title; $('mText').value = s.message.text; }

@@ -151,7 +151,7 @@ test('forum posts stay hidden until approved', async () => {
   const { call, login } = site();
   const post = { name: 'א', title: 'גשם', body: 'יורד' };
   assert.equal((await call('/api/post', { body: post })).status, 200);
-  assert.equal((await call('/api/forum')).data.length, 0);
+  assert.equal((await call('/api/forum')).data.threads.length, 0);
   assert.equal((await call('/api/thread?id=1')).status, 404);
   assert.equal((await call('/api/post', { body: { ...post, parent: 1 } })).status, 404);
   const cookie = await login();
@@ -161,7 +161,7 @@ test('forum posts stay hidden until approved', async () => {
   assert.equal((await call('/api/thread?id=1')).data.replies.length, 0);
   await call('/api/admin/post-approve', { body: { id: 2 }, cookie });
   assert.equal((await call('/api/thread?id=1')).data.replies.length, 1);
-  assert.equal((await call('/api/forum')).data[0].replies, 1);
+  assert.equal((await call('/api/forum')).data.threads[0].replies, 1);
   for (let i = 0; i < 4; i++) await call('/api/post', { body: post });
   assert.equal((await call('/api/post', { body: post })).status, 429);
 });
@@ -259,4 +259,28 @@ test('climate: season totals, records and the long-term average so far', async (
   assert.equal(Math.round(data.normals.reduce((a, n) => a + n.rainMm, 0)), 526);
   assert.equal(data.yearly.tempC.length, 76);
   assert.equal((await call('/api/cities')).data.cities.length, 0);
+});
+
+test('forum: old discussions are paged, searchable, open to replies, and deletable', async () => {
+  const { env, call, login } = site();
+  const cookie = await login();
+  await call('/api/me');
+  const add = (parent, title, body, t) => env.db.prepare('INSERT INTO posts (parent, name, title, body, ok, who, t) VALUES (?, ?, ?, ?, 1, ?, ?)').bind(parent, 'דן', title, body, 'w', t).run();
+  for (let i = 1; i <= 25; i++) await add(null, `דיון ${i}`, i === 1 ? '100% שלג' : 'גשם', NOW - (26 - i) * 86_400_000);
+  const list = async (q) => (await call(`/api/forum?${q}`)).data;
+  const first = await list(''), second = await list('page=1');
+  assert.deepEqual([first.threads.length, first.more, second.threads.length, second.more], [20, true, 5, false]);
+  assert.equal(first.threads[0].title, 'דיון 25');
+  assert.deepEqual((await list(`q=${encodeURIComponent('100%')}`)).threads.map((t) => t.title), ['דיון 1']);
+  assert.equal((await list(`q=${encodeURIComponent('_')}`)).threads.length, 0);
+  // An approved reply brings an old discussion back to the top.
+  assert.equal((await call('/api/post', { body: { name: 'רות', body: 'גם אצלי', parent: 1 } })).status, 200);
+  assert.equal((await list('')).threads[0].title, 'דיון 25');
+  await call('/api/admin/post-approve', { body: { id: 26 }, cookie });
+  assert.equal((await list('')).threads[0].title, 'דיון 1');
+  assert.equal((await call('/api/admin/posts')).status, 401);
+  assert.equal((await call(`/api/admin/posts?q=${encodeURIComponent('גם אצלי')}`, { cookie })).data.posts[0].id, 26);
+  assert.equal((await call('/api/admin/post-delete', { body: { id: 26 } })).status, 401);
+  await call('/api/admin/post-delete', { body: { id: 26 }, cookie });
+  assert.equal((await call('/api/thread?id=1')).data.replies.length, 0);
 });

@@ -19,7 +19,12 @@
 <script src="/icons-more.js"></script>
 <script src="/base.js"></script>
 <main class="wrap">
-<div id="list"><h1 data-ic="chat">פורום</h1><p class="lead">שואלים, מדווחים ומספרים מה קורה בחוץ.</p><details class="ask"><summary data-ic="info">כללי הפורום</summary><p>כותבים בכבוד ועל מזג האוויר. לא מפרסמים פרטים של אנשים אחרים. כל הודעה עוברת אישור לפני שהיא מופיעה.</p></details><label style="max-width:420px;margin:18px 0"><span data-ic="search">חיפוש דיון</span><input type="search" id="search"></label><ul class="list" id="threads"></ul></div>
+<div id="list"><h1 data-ic="chat">פורום</h1><p class="lead">שואלים, מדווחים ומספרים מה קורה בחוץ. אפשר להגיב גם בדיונים ישנים.</p>
+  <div class="row"><button type="button" class="btn" id="open" data-ic="pencil">פתיחת דיון חדש</button></div>
+  <form id="find" class="row" role="search"><label class="find"><span data-ic="search">חיפוש בכל הדיונים</span><input type="search" id="search" maxlength="20"></label><button type="submit" data-ic="search">חיפוש</button></form>
+  <ul class="list card" id="threads"></ul><p id="none" class="lead" role="status"></p>
+  <button type="button" id="more" data-ic="calendar" hidden>דיונים ישנים יותר</button>
+  <details class="ask"><summary data-ic="info">כללי הפורום</summary><p>כותבים בכבוד ועל מזג האוויר. לא מפרסמים פרטים של אנשים אחרים. כל הודעה עוברת אישור לפני שהיא מופיעה, והמנהל יכול למחוק הודעות לא לעניין.</p></details></div>
 <article id="thread" hidden></article>
 <form class="form" id="form">
   <h2 id="formTitle" data-ic="pencil">פתיחת דיון חדש</h2>

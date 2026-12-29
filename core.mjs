@@ -293,6 +293,10 @@ async function home(env, now) {
 const json = (data, status = 200, headers = {}) =>
   new Response(typeof data === 'string' ? data : JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } });
 
+const FORUM_PAGE = 20;
+// D1 refuses long patterns, so the search text is short.
+const like = (url) => `%${(url.searchParams.get('q') ?? '').trim().slice(0, 20).replace(/[!%_]/g, '!$&')}%`;
+
 const GET = {
   '/api/home': async (env, url, ctx) => json(await home(env, ctx.now)),
   '/api/history': async ({ db }, url) => {
@@ -339,7 +343,16 @@ const GET = {
     return json({ days, season: Object.fromEntries(season.map((s) => [s.k, s.n])) });
   },
   '/api/photos': async ({ db }) => json(await rows(db.prepare(PHOTOS).bind(60))),
-  '/api/forum': async ({ db }) => json(await rows(db.prepare(THREADS).bind(100))),
+  // Every discussion stays reachable: newest activity first, a page at a time, with a search in titles, names and messages.
+  '/api/forum': async ({ db }, url) => {
+    const page = Math.min(1000, Math.max(0, Math.trunc(Number(url.searchParams.get('page'))) || 0));
+    const list = await rows(db.prepare(`SELECT p.id, p.name, p.title, p.t, COUNT(r.id) AS replies, MAX(p.t, COALESCE(MAX(r.t), 0)) AS last
+      FROM posts p LEFT JOIN posts r ON r.parent = p.id AND r.ok = 1
+      WHERE p.ok = 1 AND p.parent IS NULL AND (?1 = '%%' OR p.title LIKE ?1 ESCAPE '!' OR p.body LIKE ?1 ESCAPE '!' OR p.name LIKE ?1 ESCAPE '!'
+        OR EXISTS (SELECT 1 FROM posts s WHERE s.parent = p.id AND s.ok = 1 AND s.body LIKE ?1 ESCAPE '!'))
+      GROUP BY p.id ORDER BY last DESC, p.id DESC LIMIT ?2 OFFSET ?3`).bind(like(url), FORUM_PAGE + 1, page * FORUM_PAGE));
+    return json({ threads: list.slice(0, FORUM_PAGE), more: list.length > FORUM_PAGE });
+  },
   '/api/thread': async ({ db }, url) => {
     const id = idOf(Number(url.searchParams.get('id')));
     const posts = await rows(db.prepare('SELECT id, name, title, body, t FROM posts WHERE ok = 1 AND (id = ?1 AND parent IS NULL OR parent = ?1) ORDER BY t LIMIT 500').bind(id));
@@ -353,11 +366,10 @@ const ADMIN_GET = {
   '/api/admin/state': async (env, url, ctx) => {
     const { db } = env;
     const today = dayOf(ctx.now);
-    const [kv, own, pending, approved, news, photos, guestPhotos, contacts, compare] = await Promise.all([
+    const [kv, own, pending, news, photos, guestPhotos, contacts, compare] = await Promise.all([
       getKv(db, 'forecast', 'message', 'status', 'reminders'),
       rows(db.prepare('SELECT * FROM forecasts WHERE day >= ? ORDER BY day LIMIT 7').bind(today)),
       rows(db.prepare('SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent WHERE p.ok = 0 ORDER BY p.t LIMIT 100')),
-      rows(db.prepare('SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent WHERE p.ok = 1 ORDER BY p.t DESC LIMIT 50')),
       rows(db.prepare(NEWS)),
       rows(db.prepare(PHOTOS).bind(60)),
       rows(db.prepare('SELECT id, name, caption, t FROM guest_photos ORDER BY t LIMIT 50')),
@@ -371,7 +383,7 @@ const ADMIN_GET = {
     });
     const message = kv.message?.value;
     const { on, deadline, hoursBefore } = { ...DEFAULTS, ...kv.reminders?.value };
-    return json({ reminders: { on, deadline, hoursBefore, channels: channelsReady(env) }, days, compare, pending, approved, news, photos, guestPhotos, contacts, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
+    return json({ reminders: { on, deadline, hoursBefore, channels: channelsReady(env) }, days, compare, pending, news, photos, guestPhotos, contacts, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
   },
 };
 
@@ -540,6 +552,13 @@ const ADMIN_POST = {
   },
 };
 
+// Published posts of any age, for the manager to find and delete.
+ADMIN_GET['/api/admin/posts'] = async ({ db }, url) => {
+  const page = Math.min(1000, Math.max(0, Math.trunc(Number(url.searchParams.get('page'))) || 0));
+  const list = await rows(db.prepare(`SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent
+    WHERE p.ok = 1 AND (?1 = '%%' OR p.title LIKE ?1 ESCAPE '!' OR p.body LIKE ?1 ESCAPE '!' OR p.name LIKE ?1 ESCAPE '!') ORDER BY p.t DESC LIMIT ?2 OFFSET ?3`).bind(like(url), FORUM_PAGE + 1, page * FORUM_PAGE));
+  return json({ posts: list.slice(0, FORUM_PAGE), more: list.length > FORUM_PAGE });
+};
 ADMIN_GET['/api/admin/guest-photo'] = async ({ db }, url) => {
   const row = await db.prepare('SELECT data FROM guest_photos WHERE id = ?').bind(idOf(Number(url.searchParams.get('id')))).first();
   if (!row) throw new Refused('הפריט לא נמצא.', 404);
