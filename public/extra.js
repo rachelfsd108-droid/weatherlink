@@ -190,6 +190,17 @@ const homes = {};
   arrange(choice);
 })();
 
+// Pictures beside the news, a link to older news, and the picture of the day. Safe to run on every refresh.
+function renderPictures({ news, photoOfDay: p, today }) {
+  [...$('news').children].forEach((li, i) => {
+    if (news[i]?.photo) li.append(el('img', null, { src: `/photo/${news[i].photo}`, alt: '', loading: 'lazy' }));
+  });
+  if (!$('allNews')) $('newsSection').append(withIcon('a', 'news', 'לכל החדשות', { class: 'btn', id: 'allNews', href: '/news' }));
+  $('photoDay')?.remove();
+  if (p) $('photosSection').before(el('section', null, { id: 'photoDay' }, withIcon('h2', 'camera', p.day === today ? 'תמונת היום' : 'התמונה הנבחרת'),
+    el('div', null, { class: 'photos one' }, el('figure', null, {}, el('a', null, { href: `/photo/${p.id}` }, el('img', null, { src: `/photo/${p.id}`, alt: p.caption, loading: 'lazy' })), withIcon('figcaption', 'camera', p.caption)))));
+}
+
 function extras(data) {
   const stale = !data.current || Date.now() - Date.parse(data.current.measuredAt) > 45 * 60_000;
   renderWear(data.current, data.wearVotes, data.today, stale);
@@ -199,4 +210,5 @@ function extras(data) {
   renderDayDetails(data.ahead);
   renderMonth(data.month, data.current);
   renderSeason(data.today);
+  renderPictures(data);
 }

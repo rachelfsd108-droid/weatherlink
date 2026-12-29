@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>חדשות</title>
+<meta name="description" content="חדשות ועדכוני מזג אוויר מביתר עילית">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/img/logo.svg">
+<link rel="apple-touch-icon" href="/img/icon-mask.png">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="preload" href="/fonts/fredoka-hebrew-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/features.css">
+</head>
+<body>
+<div class="head"><div class="wrap"><header id="header"></header></div></div>
+<script src="/icons.js"></script>
+<script src="/icons-more.js"></script>
+<script src="/base.js"></script>
+<main class="wrap">
+<h1 data-ic="news">חדשות</h1><p class="lead">כל העדכונים, מהחדש לישן.</p>
+<form id="find" class="row" role="search"><label class="find"><span data-ic="search">חיפוש בחדשות</span><input type="search" id="search" maxlength="20"></label><button type="submit" data-ic="search">חיפוש</button></form>
+<div id="items"></div><p id="none" class="lead" role="status"></p>
+<button type="button" id="more" data-ic="calendar" hidden>חדשות ישנות יותר</button>
+</main>
+<script src="/news.js"></script>
+</body>
+</html>
