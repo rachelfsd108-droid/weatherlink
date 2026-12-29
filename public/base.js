@@ -1,7 +1,14 @@
 // Shared by every page: helpers, header, footer and the news pop-up.
 const SITE = { name: 'ביתר WEATHER', slogan: 'לא צריך לנחש מה קורה בחוץ', about: 'ביתר WEATHER מביאה את השמיים אליכם, עם נתוני אמת מכל רגע ומכל שינוי במזג האוויר' };
-// Extra pages, in groups, behind the menu button: [['תחזית', [['/radar', 'מכ"ם גשם', 'rain']]]]. With no groups there is no button.
-const MENU = [];
+// The public page of the station that measures the current weather.
+const STATION_URL = 'https://www.weatherlink.com/';
+// The side menu, in groups of [address, name, icon]. The home page is always first, so it is not listed.
+const MENU = [
+  ['תחזית', [['/#adviceSection', 'מה מתאים היום', 'bulb'], ['/#hourlySection', 'שעתי', 'clock'], ['/#daysSection', 'יומי', 'part']]],
+  ['מה קורה עכשיו', [['/#measuredSection', 'עכשיו בפירוט', 'station'], ['/#chartsSection', 'גרפים', 'chart']]],
+  ['מה היה', [['/archive', 'ארכיון', 'calendar']]],
+  ['קהילה', [['/forum', 'פורום', 'chat'], ['/photos', 'תמונות', 'camera']]],
+];
 const HOUR = 3_600_000;
 const TZ = 'Asia/Jerusalem';
 const $ = (id) => document.getElementById(id);
@@ -101,19 +108,26 @@ function clothing(f) {
 // ---------- Header, footer, pop-up ----------
 
 (function shell() {
-  const pages = [['/', 'עכשיו', 'now'], ['/archive', 'ארכיון', 'calendar'], ['/photos', 'תמונות', 'camera'], ['/forum', 'פורום', 'chat']];
   const here = location.pathname.replace(/\.html$/, '');
   const link = ([href, name, ic]) => withIcon('a', ic, name, here === href ? { href, 'aria-current': 'page' } : { href });
-  const nav = el('nav', null, { 'aria-label': 'ראשי' }, ...pages.map(link));
-  if (MENU.length) {
-    const more = el('details', null, { class: 'menu' }, withIcon('summary', 'menu', 'עוד'),
-      el('div', null, {}, ...MENU.map(([title, links]) => el('section', null, {}, el('b', title), ...links.map(link)))));
-    addEventListener('click', (e) => { if (!more.contains(e.target)) more.open = false; });
-    addEventListener('keydown', (e) => { if (e.key === 'Escape') more.open = false; });
-    nav.append(more);
-  }
-  const brand = el('a', null, { class: 'brand', href: '/' }, icon('logo'), el('span', null, {}, el('b', SITE.name), el('small', SITE.slogan)));
-  $('header').append(brand, nav);
+  const brand = () => el('a', null, { class: 'brand', href: '/' }, icon('logo'), el('span', null, {}, el('b', SITE.name), el('small', SITE.slogan)));
+  // One side menu for every page: always open on a computer, a drawer behind a button on a phone.
+  const side = el('aside', null, { class: 'sidebar', id: 'sidebar' }, brand(),
+    el('nav', null, { 'aria-label': 'כל האפשרויות' }, link(['/', 'עכשיו', 'now']), ...MENU.map(([title, links]) => el('section', null, {}, el('b', title), ...links.map(link)))));
+  const toggle = withIcon('button', 'menu', 'תפריט', { type: 'button', 'aria-controls': 'sidebar', 'aria-expanded': 'false' });
+  const shade = el('div', null, { class: 'shade' });
+  const open = (on) => {
+    document.body.classList.toggle('menu-open', on);
+    toggle.setAttribute('aria-expanded', on);
+    if (on) side.querySelector('nav a').focus();
+  };
+  toggle.addEventListener('click', () => open(true));
+  shade.addEventListener('click', () => open(false));
+  side.addEventListener('click', (e) => { if (e.target.closest('a')) open(false); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('menu-open')) { open(false); toggle.focus(); } });
+  const tabs = [['/', 'עכשיו', 'now'], ['/archive', 'ארכיון', 'calendar'], ['/photos', 'תמונות', 'camera'], ['/forum', 'פורום', 'chat']];
+  $('header').append(brand(), el('nav', null, { 'aria-label': 'ראשי' }, toggle, ...tabs.map(link)));
+  document.body.append(side, shade);
   document.title = document.title ? `${document.title} | ${SITE.name}` : SITE.name;
   // The way in for the manager is always here, but faint on purpose. The password is the real guard.
   addEventListener('DOMContentLoaded', () => {
