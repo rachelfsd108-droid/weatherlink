@@ -36,7 +36,8 @@ function renderMatters(c, month, today) {
     const s = month.season, rain = [];
     if (c.rainRateMmH > 0) rain.push(`יורד גשם, ${num(c.rainRateMmH)} מ"מ לשעה`);
     if (c.rainTodayMm >= 0.2) rain.push(`${num(c.rainTodayMm)} מ"מ מחצות`);
-    if (s.rainMm >= 1) rain.push(`${num(s.rainMm, 0)} מ"מ ${s.first > s.start ? `מאז ${shortDate(noon(s.first))}` : 'מתחילת העונה'}`);
+    if (s.first && s.first <= s.start) { if (s.rainMm >= 1) rain.push(`${num(s.rainMm, 0)} מ"מ מתחילת העונה`); }
+    else if (c.rainMonthMm >= 1) rain.push(`${num(c.rainMonthMm, 0)} מ"מ מתחילת החודש`);
     if (rain.length) lines.push(['drop', rain.join(', '), '/rain']);
     const feels = feelsLike(c), gap = feels === null ? 0 : feels - c.temperatureC;
     const air = [];
@@ -130,15 +131,18 @@ function renderDayDetails(ahead) {
   });
 }
 
-function renderMonth({ month, normal, measured, high, low }) {
+function renderMonth({ month, normal, measured, high, low }, current) {
+  const enough = measured?.n >= 5, rain = current?.rainMonthMm ?? measured?.rainMm;
   const name = fmt({ month: 'long' })(noon(`${month}-15`));
   const card = (ic, title, ...rows) => el('div', null, {}, withIcon('dt', ic, title), ...rows.map((r, i) => withIcon('dd', (ic === 'trophy' ? ['sun', 'frost'] : ['sun', 'moon', 'drop'])[i], r)));
   const dated = (r) => `${num(r.v)}° (${shortDate(noon(r.day))}.${r.day.slice(2, 4)})`;
   $('monthTitle').lastChild.data = `${name} אצלנו`;
   $('month').replaceChildren(
     card('chart', 'ממוצע רב־שנתי, ירושלים', `ביום ${num(normal.maxC)}°`, `בלילה ${num(normal.minC)}°`, `גשם ${num(normal.rainMm, 0)} מ"מ`),
-    ...(measured?.n >= 5 ? [card('station', 'החודש עד עכשיו', `ביום ${num(measured.maxC)}°`, `בלילה ${num(measured.minC)}°`, `גשם ${num(measured.rainMm, 0)} מ"מ`)] : []),
-    ...(high && low ? [card('trophy', 'שיאים בתחנה', `הכי חם ${dated(high)}`, `הכי קר ${dated(low)}`)] : []));
+    // The station counts the month's rain by itself; day and night averages and records need some days kept here.
+    ...(enough ? [card('station', 'החודש עד עכשיו', `ביום ${num(measured.maxC)}°`, `בלילה ${num(measured.minC)}°`, `גשם ${num(rain, 0)} מ"מ`)]
+      : rain != null ? [el('div', null, {}, withIcon('dt', 'station', 'החודש עד עכשיו'), withIcon('dd', 'drop', `גשם ${num(rain, 0)} מ"מ`))] : []),
+    ...(enough && high && low ? [card('trophy', 'שיאים בתחנה', `הכי חם ${dated(high)}`, `הכי קר ${dated(low)}`)] : []));
 }
 
 const SEASON_WORDS = [['winter', 'חורף', 'גשם על החלון, תה חם ביד, ואחד בבית שכבר שואל אם יירד שלג.'], ['spring', 'אביב', 'הגבעות ירוקות, השמש נעימה, והמעיל עדיין על הקולב, ליתר ביטחון.'],
@@ -193,6 +197,6 @@ function extras(data) {
   renderTimes(data.current, data.hourly, stale);
   renderTabs(data.hourly);
   renderDayDetails(data.ahead);
-  renderMonth(data.month);
+  renderMonth(data.month, data.current);
   renderSeason(data.today);
 }
