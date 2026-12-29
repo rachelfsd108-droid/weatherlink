@@ -37,3 +37,8 @@ main h3 { font: 600 22px/1.25 Fredoka, Assistant, sans-serif; }
 @media (max-width: 800px) {
   .times { grid-template-columns: minmax(0, 1fr); }
 }
+td > span[data-ic], td > span:has(> .ic), th > span { display: inline-flex; align-items: center; gap: .4em; } td span .ic, th span .ic { width: 26px; height: 26px; color: var(--navy); }
+h3[data-ic], .tiles dd:has(> .ic) { display: flex; align-items: center; gap: .4em; } .tiles dd .ic { width: 26px; height: 26px; }
+.ask summary .ic { color: var(--navy); width: 30px; height: 30px; } .ask details > p { padding-inline-start: 42px; }
+.bless dd { font-weight: 600; line-height: 1.6; } .list b[data-ic] { flex-wrap: wrap; } .list b[data-ic] a { text-decoration: underline; }
+.stats.flat { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }

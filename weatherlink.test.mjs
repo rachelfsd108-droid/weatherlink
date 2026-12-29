@@ -255,6 +255,8 @@ test('climate: season totals, records and the long-term average so far', async (
   assert.equal(data.seasons[0].start, '2026-09-01');
   assert.equal(data.seasons[0].rainMm, 4);
   assert.equal(data.records.hot.v, 10);
-  assert.ok(data.soFar.rainMm > 60 && data.soFar.rainMm < 75, data.soFar.rainMm);
+  assert.ok(data.soFar.rainMm > 160 && data.soFar.rainMm < 172, data.soFar.rainMm);
+  assert.equal(Math.round(data.normals.reduce((a, n) => a + n.rainMm, 0)), 526);
+  assert.equal(data.yearly.tempC.length, 76);
   assert.equal((await call('/api/cities')).data.cities.length, 0);
 });

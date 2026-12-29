@@ -27,6 +27,12 @@
     fire: `<path ${Y} d="M24 34c-6 0-8-8 0-15 7 7 6 15 0 15z"/><path d="M24 36c-13 0-14-13-5-19 1-5 3-8 8-11-1 8 9 10 9 20 0 6-5 10-12 10zM10 42l28-4M10 38l28 4"/>`,
     swing: `<path d="M6 41L14 7h20l8 34M18 7v22M30 7v22"/><path ${Y} d="M15 28h18v5H15z"/><path d="M15 30h18"/>`,
     stars: `<path ${Y} d="M20 8l4 9 10 1-8 6 3 10-9-6-9 6 3-10-8-6 10-1z"/><path d="M20 8l4 9 10 1-8 6 3 10-9-6-9 6 3-10-8-6 10-1zM38 30v10M33 35h10"/>`,
+    satellite: `<path ${Y} d="M19 19h10v10H19z"/><path d="M19 19h10v10H19zM19 24L7 36M29 24l12-12M4 33l6 6M38 9l6 6M24 29v5a5 5 0 0 0 5 5M24 34a9 9 0 0 0 10 9"/>`,
+    snowman: `<path ${Y} d="M23 17l8 2-8 2z"/><circle cx="24" cy="17" r="8"/><circle cx="24" cy="33" r="11"/><path d="M17 9h14M20 9V4h8v5M13 30L5 24M35 30l8-6M24 30v.1M24 36v.1"/>`,
+    warm: `<path ${Y} d="M15 24h4v12h-4z"/><path d="M12 28V10a5 5 0 0 1 10 0v18a9 9 0 1 1-10 0zM30 20l6-8 6 8M36 12v22"/>`,
+    book: `<path ${Y} d="M10 12h12v24H10z"/><path d="M24 13C18 8 11 8 6 10v28c5-2 12-2 18 3 6-5 13-5 18-3V10c-5-2-12-2-18 3zM24 13v28"/>`,
+    rainbow: `<path d="M5 36a19 19 0 0 1 38 0M12 36a12 12 0 0 1 24 0"/><path ${Y} d="M19 36a5 5 0 0 1 10 0z"/>`,
+    bolt: `<path ${Y} d="M27 5L11 27h10l-3 16 18-24H25z"/><path d="M27 5L11 27h10l-3 16 18-24H25z"/>`,
     layout: `<path ${Y} d="M8 8h32v10H8z"/><rect x="7" y="7" width="34" height="34" rx="4"/><path d="M7 18h34M22 18v23"/>`,
   };
   const sheet = `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">${Object.entries(more).map(([id, d]) =>

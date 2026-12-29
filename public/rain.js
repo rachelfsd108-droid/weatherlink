@@ -1,15 +1,15 @@
 const mm = (v) => (v == null ? '–' : `${num(v, v < 10 ? 1 : 0)} מ"מ`);
-const row = (...cells) => el('tr', null, {}, ...cells.map((c) => el('td', c)));
+const row = (...cells) => el('tr', null, {}, ...cells.map((c) => (Array.isArray(c) ? el('td', null, {}, withIcon('span', ...c)) : el('td', c))));
 const monthName = (m) => fmt({ month: 'long', year: 'numeric' })(noon(`${m}-15`));
 const seasonName = (start) => `${start.slice(0, 4)}/${String(Number(start.slice(2, 4)) + 1).padStart(2, '0')}`;
 Promise.all([api('/api/climate'), api('/api/home')]).then(([c, { current: now, month }]) => {
   const s = month.season, whole = s.first && s.first <= s.start;
   const tiles = [['rain', 'עכשיו', now?.rainRateMmH == null ? '–' : now.rainRateMmH > 0 ? `${num(now.rainRateMmH)} מ"מ לשעה` : 'לא יורד'], ['clock', 'היום', mm(now?.rainTodayMm)], ['calendar', 'החודש', mm(now?.rainMonthMm)], ['chart', whole ? 'העונה' : 'מאז תחילת המדידה', mm(s.rainMm)]];
   $('stats').replaceChildren(...tiles.map(([ic, name, v]) => el('div', null, {}, icon(ic), el('span', name), el('b', v))));
-  $('note').textContent = whole ? 'הממוצע הוא הערכה לשנים 1991 עד 2020.' : `המדידות כאן התחילו ${s.first ? `ב-${shortDate(noon(s.first))}` : 'עכשיו'}, אחרי תחילת העונה. לכן הסכום חלקי, ועוד אי אפשר להשוות אותו לממוצע.`;
-  $('compare').replaceChildren(row('נמדד עד עכשיו', mm(s.rainMm), s.rainDays ?? '–'), row('ממוצע מספטמבר עד היום', mm(c.soFar.rainMm), c.soFar.rainDays),
-    ...(whole && c.soFar.rainMm ? [row('יחס לממוצע', `${Math.round((s.rainMm / c.soFar.rainMm) * 100)}%`, '')] : []),
-    row('ממוצע לעונה שלמה', mm(c.normals.reduce((a, n) => a + n.rainMm, 0)), Math.round(c.normals.reduce((a, n) => a + n.rainDays, 0))));
-  $('months').replaceChildren(...c.months.slice(0, 24).map((m) => row(monthName(m.month), mm(m.rainMm), m.rainDays ?? 0, mm(c.normals[Number(m.month.slice(5)) - 1].rainMm))));
-  $('seasons').replaceChildren(...c.seasons.map((x) => row(seasonName(x.start), mm(x.rainMm), x.rainDays)));
+  $('note').textContent = whole ? 'הממוצע הוא של תחנת ירושלים מרכז בשנים 1991 עד 2020.' : `המדידות כאן התחילו ${s.first ? `ב-${shortDate(noon(s.first))}` : 'עכשיו'}, אחרי תחילת העונה. לכן הסכום חלקי, ועוד אי אפשר להשוות אותו לממוצע.`;
+  $('compare').replaceChildren(row(['station', 'נמדד עד עכשיו'], mm(s.rainMm), s.rainDays ?? '–'), row(['chart', 'ממוצע מספטמבר עד היום'], mm(c.soFar.rainMm), c.soFar.rainDays),
+    ...(whole && c.soFar.rainMm ? [row(['trend', 'יחס לממוצע'], `${Math.round((s.rainMm / c.soFar.rainMm) * 100)}%`, '')] : []),
+    row(['calendar', 'ממוצע לעונה שלמה'], mm(c.normals.reduce((a, n) => a + n.rainMm, 0)), Math.round(c.normals.reduce((a, n) => a + n.rainDays, 0))));
+  $('months').replaceChildren(...c.months.slice(0, 24).map((m) => row(['calendar', monthName(m.month)], mm(m.rainMm), m.rainDays ?? 0, mm(c.normals[Number(m.month.slice(5)) - 1].rainMm))));
+  $('seasons').replaceChildren(...c.seasons.map((x) => row(['rain', seasonName(x.start)], mm(x.rainMm), x.rainDays)));
 }).catch((err) => { $('status').textContent = err.message; });

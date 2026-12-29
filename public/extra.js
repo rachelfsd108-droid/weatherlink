@@ -48,7 +48,7 @@ function renderMatters(c, month, today) {
   const m = month.measured;
   if (m?.n >= 5) {
     const diff = (m.maxC + m.minC - month.normal.maxC - month.normal.minC) / 2;
-    lines.push(['temp', Math.abs(diff) < 0.5 ? 'החודש רגיל לעונה' : `החודש ${diff > 0 ? 'חם' : 'קר'} מהרגיל ב-${num(Math.abs(diff))}°`, '/climate']);
+    lines.push(['temp', Math.abs(diff) < 0.5 ? 'החודש קרוב לממוצע של העונה' : `החודש ${diff > 0 ? 'חם' : 'קר'} מהממוצע בירושלים ב-${num(Math.abs(diff))}°`, '/climate']);
   }
   $('mattersSection').hidden = !lines.length;
   $('matters').replaceChildren(...lines.map(([ic, words, href]) => el('li', null, {}, icon(ic), el('a', words, { href }))));
@@ -121,7 +121,7 @@ function renderDayDetails(ahead) {
       ['eye', 'ראות', d.visibilityM && `${Math.round(d.visibilityM / 1000)} ק"מ`], ['uv', 'קרינה', d.uvMax != null && num(d.uvMax, 0)]].filter(([, , v]) => v);
     const parts = PART_NAMES.filter(([k]) => d.parts?.[k]).map(([k, name]) => {
       const p = d.parts[k];
-      return el('span', null, {}, el('small', name), wearIcon(p.feelsC ?? p.tempC), el('b', deg(p.tempC)));
+      return el('span', null, {}, withIcon('small', { morning: 'sunrise', noon: 'sun', night: 'moon' }[k], name), wearIcon(p.feelsC ?? p.tempC), el('b', deg(p.tempC)));
     });
     const box = el('details', null, openDays.has(d.day) ? { class: 'more', open: '' } : { class: 'more' }, el('summary', 'בוקר, צהריים ולילה'),
       el('div', null, { class: 'parts' }, ...parts), el('div', null, { class: 'dayFacts' }, ...facts.map(([ic, name, v]) => withIcon('span', ic, `${name} ${v}`))), voteButtons('day', d.day, d.votes, 'מה דעתך על התחזית?'));
@@ -132,11 +132,11 @@ function renderDayDetails(ahead) {
 
 function renderMonth({ month, normal, measured, high, low }) {
   const name = fmt({ month: 'long' })(noon(`${month}-15`));
-  const card = (ic, title, ...rows) => el('div', null, {}, withIcon('dt', ic, title), ...rows.map((r) => el('dd', r)));
+  const card = (ic, title, ...rows) => el('div', null, {}, withIcon('dt', ic, title), ...rows.map((r, i) => withIcon('dd', (ic === 'trophy' ? ['sun', 'frost'] : ['sun', 'moon', 'drop'])[i], r)));
   const dated = (r) => `${num(r.v)}° (${shortDate(noon(r.day))}.${r.day.slice(2, 4)})`;
   $('monthTitle').lastChild.data = `${name} אצלנו`;
   $('month').replaceChildren(
-    card('chart', 'ממוצע רב־שנתי', `ביום ${num(normal.maxC)}°`, `בלילה ${num(normal.minC)}°`, `גשם ${num(normal.rainMm, 0)} מ"מ`),
+    card('chart', 'ממוצע רב־שנתי, ירושלים', `ביום ${num(normal.maxC)}°`, `בלילה ${num(normal.minC)}°`, `גשם ${num(normal.rainMm, 0)} מ"מ`),
     ...(measured?.n >= 5 ? [card('station', 'החודש עד עכשיו', `ביום ${num(measured.maxC)}°`, `בלילה ${num(measured.minC)}°`, `גשם ${num(measured.rainMm, 0)} מ"מ`)] : []),
     ...(high && low ? [card('trophy', 'שיאים בתחנה', `הכי חם ${dated(high)}`, `הכי קר ${dated(low)}`)] : []));
 }

@@ -2,9 +2,10 @@
 const SITE = { name: 'ביתר WEATHER', slogan: 'לא צריך לנחש מה קורה בחוץ', about: 'ביתר WEATHER מביאה את השמיים אליכם, עם נתוני אמת מכל רגע ומכל שינוי במזג האוויר' };
 // Extra pages, in groups, behind the menu button: [['תחזית', [['/radar', 'מכ"ם גשם', 'rain']]]]. With no groups there is no button.
 const MENU = [
-  ['מה קורה', [['/radar', 'מכ"ם ולוויין', 'radar'], ['/cities', 'הארץ והעולם', 'globe'], ['/rain', 'גשם', 'rain']]],
-  ['מה היה', [['/climate', 'ממוצעים ושיאים', 'trophy'], ['/votes', 'תחזיות אהובות', 'heart']]],
-  ['האתר', [['/tips', 'טיפים ומיתוסים', 'question'], ['/about', 'אודות', 'info'], ['/contact', 'צרו קשר', 'mail']]],
+  ['תחזית', [['/#hourlySection', 'שעתי', 'clock'], ['/#daysSection', 'יומי', 'calendar'], ['/cities', 'הארץ והעולם', 'globe'], ['/votes', 'תחזיות אהובות', 'heart']]],
+  ['מה קורה עכשיו', [['/#measuredSection', 'עכשיו בפירוט', 'station'], ['/radar', 'מכ"ם גשם', 'radar'], ['/radar#sat', 'לוויין', 'satellite'], ['/rain', 'גשם', 'rain'], ['/#newsSection', 'עדכונים', 'news'], ['/votes#poll-box', 'העונה הכי טובה', 'part']]],
+  ['מה היה', [['/climate', 'ממוצעים ושיאים', 'trophy'], ['/rain#seasonsBox', 'עונות גשם', 'drop'], ['/snow', 'שלג', 'snowman'], ['/warming', 'התחממות', 'warm']]],
+  ['עוד באתר', [['/tips', 'טיפים ומיתוסים', 'question'], ['/blessings', 'ברכות ותפילות', 'book'], ['/#arrangeSection', 'סידור הדף', 'layout'], ['/about', 'אודות', 'info'], ['/contact', 'צרו קשר', 'mail']]],
 ];
 const HOUR = 3_600_000;
 const TZ = 'Asia/Jerusalem';

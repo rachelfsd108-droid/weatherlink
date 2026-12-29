@@ -1,7 +1,7 @@
 // The whole site logic. It runs unchanged on Cloudflare (worker.mjs, D1) and on a computer (server.mjs, SQLite).
 import { Buffer } from 'node:buffer';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { NORMALS, normalSoFar, seasonStart } from './climate.mjs';
+import { NORMALS, YEARLY, normalSoFar, seasonStart } from './climate.mjs';
 import { fetchCities, fetchForecast } from './forecast.mjs';
 import { DEFAULTS, channelsReady, compose, dueNow, send } from './notify.mjs';
 import { createClient, toMetric } from './weatherlink.mjs';
@@ -329,7 +329,7 @@ const GET = {
       s.rainMm += m.rainMm ?? 0;
       s.rainDays += m.rainDays ?? 0;
     }
-    return json({ today, first: first?.day ?? null, normals: NORMALS, soFar: normalSoFar(today), months, records: { hot, cold, gust, wet }, seasons: Object.values(seasons) });
+    return json({ today, first: first?.day ?? null, normals: NORMALS, yearly: YEARLY, soFar: normalSoFar(today), months, records: { hot, cold, gust, wet }, seasons: Object.values(seasons) });
   },
   '/api/votes': async ({ db }, url, ctx) => {
     const [days, season] = await Promise.all([
