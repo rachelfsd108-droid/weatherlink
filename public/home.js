@@ -266,5 +266,8 @@ buttons.forEach((button) => button.addEventListener('click', () => {
   buttons.forEach((b) => b.setAttribute('aria-pressed', b === button));
   loadCharts(chartKey.split('|')[1]);
 }));
+// Every page of the site as a large button, from the same list as the menu.
+$('optionsSection').hidden = !MENU.length;
+$('options').append(...MENU.flatMap(([, links]) => links).map(([href, name, ic]) => withIcon('a', ic, name, { href })));
 load();
 setInterval(load, 2 * 60_000);
