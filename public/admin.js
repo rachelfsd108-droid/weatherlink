@@ -39,7 +39,7 @@ function postRow(p, pending) {
   const actions = el('div', null, { class: 'row' });
   if (pending) actions.append(button('ok', 'אישור', () => act('post-approve', { id: p.id }, 'ההודעה פורסמה.')));
   actions.append(deleteButton(() => act('post-delete', { id: p.id }, 'ההודעה נמחקה.')));
-  return el('li', null, {}, el('b', p.parent ? `תגובה ל: ${p.thread ?? 'דיון שנמחק'}` : p.title), el('small', `${p.name}, ${ago(p.t)}`), el('p', p.body), actions);
+  return el('li', null, {}, icon('chat'), el('b', p.parent ? `תגובה ל: ${p.thread ?? 'דיון שנמחק'}` : p.title), withIcon('small', 'user', `${p.name}, ${ago(p.t)}`), el('p', p.body), actions);
 }
 // Only here does the site tell the written forecast from the computed one.
 function renderCompare(rows) {
@@ -50,9 +50,9 @@ function renderCompare(rows) {
   $('miss').textContent = `30 הימים האחרונים. ${judged.length ? `סטייה ממוצעת של ${num(miss)} מעלות בחום היום.` : 'עוד אין ימים להשוואה.'}`;
   const head = el('tr', null, {}, ...[['calendar', 'יום'], ['user', 'החזאי אמר'], ['temp', 'נמדד'], ['now', 'תיאור']].map(([ic, h]) => withIcon('th', ic, h, { scope: 'col' })));
   $('compare').replaceChildren(...(said.length ? [head] : []), ...said.map((d) => el('tr', null, {}, el('th', `${weekday(d.day)} ${shortDate(noon(d.day))}`, { scope: 'row' }),
-    el('td', range(d.saidMax, d.saidMin)), el('td', range(d.maxC, d.minC)), withIcon('td', d.saidIcon, d.saidText || SKIES[d.saidIcon]))));
+    withIcon('td', 'user', range(d.saidMax, d.saidMin)), withIcon('td', 'temp', range(d.maxC, d.minC)), withIcon('td', d.saidIcon, d.saidText || SKIES[d.saidIcon]))));
 }
-const none = (text) => el('li', text);
+const none = (text) => withIcon('li', 'ok', text, { class: 'empty' });
 
 async function load() {
   const s = await api('/api/admin/state');
@@ -68,11 +68,11 @@ async function load() {
     $('rHours').value = s.reminders.hoursBefore;
   }
   const { whatsapp, mail } = s.reminders.channels;
-  $('rChannels').textContent = `וואטסאפ: ${whatsapp ? 'מחובר' : 'עוד לא מחובר'}. מייל: ${mail ? 'מחובר' : 'עוד לא מחובר'}.`;
+  $('rChannels').replaceChildren(...[['chat', 'וואטסאפ', whatsapp], ['send', 'מייל', mail]].map(([ic, name, on]) => withIcon('span', ic, `${name}: ${on ? 'מחובר' : 'עוד לא מחובר'}`, { class: 'empty' })));
   $('count').textContent = s.pending.length ? `(${s.pending.length})` : '';
   $('pending').replaceChildren(...(s.pending.length ? s.pending.map((p) => postRow(p, true)) : [none('אין הודעות שמחכות.')]));
   $('approved').replaceChildren(...(s.approved.length ? s.approved.map((p) => postRow(p, false)) : [none('עוד לא פורסמו הודעות.')]));
-  $('newsList').replaceChildren(...s.news.map((n) => el('li', null, {}, el('b', n.title), el('small', `${ago(n.t)}${n.pop ? ', קופצת באתר' : ''}`), el('div', null, { class: 'row' }, deleteButton(() => act('news-delete', { id: n.id }, 'החדשה נמחקה.'))))));
+  $('newsList').replaceChildren(...s.news.map((n) => el('li', null, {}, icon('news'), el('b', n.title), withIcon('small', 'clock', `${ago(n.t)}${n.pop ? ', קופצת באתר' : ''}`), el('div', null, { class: 'row' }, deleteButton(() => act('news-delete', { id: n.id }, 'החדשה נמחקה.'))))));
   $('photoList').replaceChildren(...s.photos.map((p) => el('figure', null, {}, el('img', null, { src: `/photo/${p.id}`, alt: p.caption, loading: 'lazy' }), withIcon('figcaption', 'camera', p.caption), deleteButton(() => act('photo-delete', { id: p.id }, 'התמונה נמחקה.')))));
   if (s.message && !$('mTitle').value && !$('mText').value) { $('mTitle').value = s.message.title; $('mText').value = s.message.text; }
 }
