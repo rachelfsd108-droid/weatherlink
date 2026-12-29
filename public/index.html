@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title></title>
+<meta name="description" content="מזג האוויר בביתר עילית: מדידות חיות מהתחנה, תחזית החזאי, ארכיון, תמונות ופורום">
+<meta name="theme-color" content="#173f50">
+<link rel="icon" href="/img/logo.svg">
+<link rel="apple-touch-icon" href="/img/icon-192.png">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="preload" href="/fonts/suez-one-hebrew-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="alert" id="alert" role="status" hidden><div class="wrap" id="alertText"></div></div>
+<div class="sky" id="sky" data-sky="grey">
+  <div class="drops" id="drops" hidden></div>
+  <div class="wrap">
+    <header id="header"></header>
+    <div class="ticker" id="ticker" hidden><b>חדשות</b><span id="tick"></span></div>
+    <div class="now">
+      <div><div class="temp" id="temp">–</div><p id="meta">טוען נתונים…</p></div>
+      <div><h1 id="headline">מזג האוויר בביתר עילית</h1><p class="say" id="say"></p><p class="by" id="by"></p></div>
+    </div>
+  </div>
+  <svg class="hills" viewBox="0 0 1200 190" preserveAspectRatio="none" aria-hidden="true"><path class="h1" d="M0 80C180 20 300 90 470 60S800 10 960 50s180 20 240 0v140H0z"/><path class="h2" d="M0 120C160 70 330 130 520 95s330-20 680 10v85H0z"/><path class="h3" d="M0 160c240-60 480 0 700-32s380-8 500 12v50H0z"/></svg>
+  <svg class="town" viewBox="630 55 230 66" aria-hidden="true"><path fill="#d8dfd8" d="M640 121V81h22V69h26v18h18V62h24v30h20V74h28v20h22V80h24v41z"/><path fill="#f4a640" d="M650 86h5v6h-5zM673 76h5v6h-5zM716 70h5v6h-5zM762 80h5v6h-5zM812 87h5v6h-5z"/></svg>
+</div>
+<script src="/base.js"></script>
+<main class="wrap">
+<div class="stats" id="stats"></div>
+<section id="daysSection" hidden>
+  <h2>מה היה, ומה יהיה</h2>
+  <p class="lead">בימים שעברו רואים מה התחנה מדדה ומה החזאי אמר. בימים הבאים רואים את התחזית.</p>
+  <div class="scroll" id="daysScroll" tabindex="0" role="region" aria-label="ימים, אפשר לגלול לצדדים"><ol class="days" id="days"></ol></div>
+  <p class="credit" id="credit" hidden>יום שמסומן "ממוחשב" הוא תחזית של <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a>, ולא של החזאי.</p>
+  <a class="btn" href="/archive">לארכיון המלא</a>
+</section>
+<section id="hourlySection" hidden>
+  <h2>השעות הקרובות</h2>
+  <p class="lead">תחזית ממוחשבת. האחוזים הם הסיכוי לגשם.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="שעות, אפשר לגלול לצדדים"><ol class="hourly" id="hourly"></ol></div>
+</section>
+<div class="two">
+  <section id="newsSection" hidden><h2>חדשות</h2><ul class="list" id="news"></ul></section>
+  <section><h2>מדברים בפורום</h2><ul class="list" id="threads"></ul><a class="btn" href="/forum">לכתוב בפורום</a></section>
+</div>
+<section id="photosSection" hidden><h2>תמונות מהשטח</h2><div class="photos" id="photos"></div><a class="btn" href="/photos">לכל התמונות</a></section>
+<div class="two">
+  <section id="adviceSection" hidden><h2>מה מתאים היום</h2><dl class="facts" id="advice"></dl></section>
+  <section id="measuredSection" hidden><h2>עוד מהתחנה</h2><dl class="facts" id="measured"></dl></section>
+</div>
+<section>
+  <h2>גרפים</h2>
+  <div class="ranges" role="group" aria-label="טווח זמן"><button data-hours="24" aria-pressed="true">יממה</button><button data-hours="168" aria-pressed="false">שבוע</button><button data-hours="720" aria-pressed="false">חודש</button></div>
+  <p class="lead" id="note" hidden></p>
+  <div class="charts" id="charts"></div>
+</section>
+</main>
+<script src="/home.js"></script>
+</body>
+</html>
