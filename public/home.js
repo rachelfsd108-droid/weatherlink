@@ -244,6 +244,7 @@ async function loadCharts(measuredAt) {
   if (first) $('note').textContent = `הנתונים כאן מתחילים ב-${stamp(first)}. הגרפים יתמלאו עם הזמן.`;
 }
 
+let arrived = false;
 async function load() {
   let data;
   try { data = await api('/api/home'); } catch (err) {
@@ -259,6 +260,9 @@ async function load() {
   renderNews(data.news);
   renderCommunity(data);
   loadCharts(data.current?.measuredAt);
+  // Sections appear only now, so a link from another page scrolls here.
+  if (!arrived && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  arrived = true;
 }
 const buttons = document.querySelectorAll('[data-hours]');
 buttons.forEach((button) => button.addEventListener('click', () => {
@@ -266,8 +270,8 @@ buttons.forEach((button) => button.addEventListener('click', () => {
   buttons.forEach((b) => b.setAttribute('aria-pressed', b === button));
   loadCharts(chartKey.split('|')[1]);
 }));
-// Every page of the site as a large button, from the same list as the menu.
-$('optionsSection').hidden = !MENU.length;
-$('options').append(...MENU.flatMap(([, links]) => links).map(([href, name, ic]) => withIcon('a', ic, name, { href })));
+// On a phone the side menu is closed, so every page is also a large button here.
+$('stationLink').href = STATION_URL;
+$('options').append(...MENU.flatMap(([, links]) => links).filter(([href]) => !href.includes('#')).map(([href, name, ic]) => withIcon('a', ic, name, { href })));
 load();
 setInterval(load, 2 * 60_000);

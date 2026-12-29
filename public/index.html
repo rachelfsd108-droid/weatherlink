@@ -20,7 +20,7 @@
   <div class="wrap">
     <div class="ticker" id="ticker" hidden><b data-ic="news">חדשות</b><span id="tick"></span></div>
     <div class="now">
-      <div class="words"><h1 id="headline">מזג האוויר בביתר עילית</h1><p class="say" id="say"></p><p class="by" id="by"></p><p class="meta" data-ic="temp"><span id="meta">טוען נתונים…</span></p></div>
+      <div class="words"><h1 id="headline">מזג האוויר בביתר עילית</h1><p class="say" id="say"></p><p class="by" id="by"></p><p class="meta" data-ic="temp"><span id="meta">טוען נתונים…</span></p><a class="station" id="stationLink" rel="noopener" data-ic="station">הנתונים ע"פ התחנה בביתר עילית</a></div>
       <svg class="dial" id="dial" viewBox="14 14 452 222" role="img" aria-label="טמפרטורה">
         <defs><linearGradient id="d-arc" x1="0" x2="1"><stop offset="0" stop-color="#0b3a82"/><stop offset=".5" stop-color="#1187dc"/><stop offset="1" stop-color="#5fd0ff"/></linearGradient><radialGradient id="d-sun" cx=".5" cy="1" r="1"><stop offset="0" stop-color="#ffe873"/><stop offset="1" stop-color="#fcb81f"/></radialGradient></defs>
         <path d="M35 236a205 205 0 0 1 410 0" fill="none" stroke="url(#d-arc)" stroke-width="13"/>
@@ -42,20 +42,19 @@
 <script src="/icons.js"></script>
 <script src="/base.js"></script>
 <main class="wrap">
-<section id="optionsSection" hidden><h2 data-ic="menu">מה תרצו לראות?</h2><div class="options" id="options"></div></section>
+<section id="optionsSection"><h2 data-ic="menu">מה תרצו לראות?</h2><div class="options" id="options"></div></section>
 <section id="adviceSection" hidden><h2 data-ic="bulb">מה מתאים היום</h2><dl class="tiles" id="advice"></dl></section>
 <div class="side">
 <div>
 <section id="hourlySection" hidden>
-  <h2 data-ic="clock">השעות הקרובות</h2>
+  <h2 data-ic="clock">השעות הקרובות<a class="source" href="https://open-meteo.com/" rel="noopener" title="Weather data by Open-Meteo.com" aria-label="Weather data by Open-Meteo.com"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg></a></h2>
   <p class="lead">האחוזים הם הסיכוי לגשם.</p>
   <div class="scroll" tabindex="0" role="region" aria-label="שעות, אפשר לגלול לצדדים"><ol class="hourly" id="hourly"></ol></div>
 </section>
 <section id="daysSection" hidden>
-  <h2 data-ic="calendar">הימים הקרובים</h2>
+  <h2 data-ic="calendar">הימים הקרובים<a class="source" href="https://open-meteo.com/" rel="noopener" title="Weather data by Open-Meteo.com" aria-label="Weather data by Open-Meteo.com"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg></a></h2>
   <ol class="days" id="days"></ol>
   <details id="pastBox"><summary>מה היה בימים שעברו</summary><ol class="days" id="past"></ol></details>
-  <p class="credit">התחזית נעזרת בנתוני <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a>.</p>
   <a class="btn" data-ic="calendar" href="/archive">לארכיון המלא</a>
 </section>
 </div>
@@ -66,7 +65,7 @@
 </div>
 <section id="measuredSection" hidden><h2 data-ic="station">עוד מהתחנה</h2><dl class="facts card" id="measured"></dl></section>
 <section id="photosSection" hidden><h2 data-ic="camera">תמונות מהשטח</h2><div class="photos" id="photos"></div><a class="btn" href="/photos" data-ic="camera">לכל התמונות</a></section>
-<section>
+<section id="chartsSection">
   <h2 data-ic="chart">גרפים</h2>
   <div class="ranges" role="group" aria-label="טווח זמן"><button data-hours="24" aria-pressed="true" data-ic="clock">יממה</button><button data-hours="168" aria-pressed="false" data-ic="calendar">שבוע</button><button data-hours="720" aria-pressed="false" data-ic="calendar">חודש</button></div>
   <p class="lead" id="note" hidden></p>
