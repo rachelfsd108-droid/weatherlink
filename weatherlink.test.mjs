@@ -1,0 +1,174 @@
+// Synthetic data only: node --test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { toRows } from './forecast.mjs';
+import { collect, dayOf, handle } from './core.mjs';
+import { openDb } from './sqlite.mjs';
+import { createClient, toMetric } from './weatherlink.mjs';
+
+test('converts to metric and keeps missing sensors null', () => {
+  const r = toMetric({
+    sensors: [
+      { data: [{ ts: 1700000000, temp: 50, hum: 80, wind_speed_last: 10, rainfall_daily_mm: 0 }] },
+      { data: [{ ts: 1700000060, bar_sea_level: 30 }] },
+    ],
+  });
+  assert.equal(r.temperatureC, 10);
+  assert.equal(r.windKmh, 16.1);
+  assert.equal(r.pressureHpa, 1015.9);
+  assert.equal(r.rainTodayMm, 0);
+  assert.equal(r.uvIndex, null);
+  assert.equal(r.measuredAt, new Date(1700000060 * 1000).toISOString());
+});
+
+test('reads the older station field names', () => {
+  const r = toMetric({ sensors: [{ data: [{ ts: 1, temp_out: 32, hum_out: 60, wind_dir: 270 }] }] });
+  assert.equal(r.temperatureC, 0);
+  assert.equal(r.humidityPct, 60);
+  assert.equal(r.windDirDeg, 270);
+});
+
+test('retries once after a network failure', async () => {
+  let calls = 0;
+  const client = createClient({
+    apiKey: 'k',
+    apiSecret: 's',
+    fetchImpl: async () => {
+      if (++calls === 1) throw new TypeError('fetch failed');
+      return new Response('{"stations":[]}');
+    },
+  });
+  assert.deepEqual(await client.stations(), []);
+  assert.equal(calls, 2);
+});
+
+test('sends the secret in the header, never in the URL', async () => {
+  let seen;
+  const client = createClient({
+    apiKey: 'k',
+    apiSecret: 'fake-secret',
+    fetchImpl: async (url, init) => {
+      seen = { url: String(url), init };
+      return new Response('{"stations":[]}');
+    },
+  });
+  assert.deepEqual(await client.stations(), []);
+  assert.equal(seen.init.headers['X-Api-Secret'], 'fake-secret');
+  assert.ok(!seen.url.includes('fake-secret'));
+});
+
+test('forecast arrays become rows with times in milliseconds', () => {
+  const rows = toRows({ time: [10, 20], temperature_2m: [5, null], sunrise: [11, 21] }, { temperatureC: 'temperature_2m', sunrise: 'sunrise' });
+  assert.deepEqual(rows, [
+    { t: 10_000, temperatureC: 5, sunrise: 11_000 },
+    { t: 20_000, temperatureC: null, sunrise: 21_000 },
+  ]);
+});
+
+const NOW = Date.parse('2026-12-29T12:00:00Z');
+const PASSWORD = 'synthetic-password';
+const ORIGIN = 'https://site.example';
+
+function fakeFetch(ts) {
+  return async (url) => {
+    const { pathname, hostname } = new URL(url);
+    if (hostname === 'api.open-meteo.com') {
+      const t0 = Math.floor(NOW / 1000), fill = (v) => Array(7).fill(v);
+      return Response.json({
+        hourly: { time: [t0], temperature_2m: [9], weather_code: [61] },
+        daily: { time: Array.from({ length: 7 }, (_, i) => t0 + i * 86400), temperature_2m_max: fill(13), temperature_2m_min: fill(7), weather_code: fill(3), sunrise: fill(t0), sunset: fill(t0) },
+      });
+    }
+    if (pathname.endsWith('/stations')) return Response.json({ stations: [{ station_id: 1, station_name: 'x' }] });
+    return Response.json({ sensors: [{ data: [{ ts: ts / 1000, temp: 50, rainfall_daily_mm: 4 }] }] });
+  };
+}
+function site() {
+  const env = { db: openDb(':memory:'), ADMIN_PASSWORD: PASSWORD, WEATHERLINK_API_KEY: 'k', WEATHERLINK_API_SECRET: 's', fetchImpl: fakeFetch(NOW) };
+  const call = async (path, { body, cookie, origin = ORIGIN, ...ctx } = {}) => {
+    const headers = { ...(body ? { 'content-type': 'application/json', origin } : {}), ...(cookie ? { cookie } : {}) };
+    const res = await handle(new Request(ORIGIN + path, { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body) }), env, { ip: '1.1.1.1', now: NOW, ...ctx });
+    return { status: res.status, res, data: res.headers.get('content-type')?.includes('json') ? await res.json() : null };
+  };
+  const login = async () => (await call('/api/login', { body: { password: PASSWORD } })).res.headers.get('set-cookie').split(';')[0];
+  return { env, call, login };
+}
+
+test('collects a reading once, with daily totals and charts', async () => {
+  const { env, call } = site();
+  await collect(env, NOW);
+  await collect(env, NOW + 300_000);
+  const { data } = await call('/api/home');
+  assert.equal(data.current.temperatureC, 10);
+  assert.equal(data.measuredToday.n, 1);
+  assert.equal(data.measuredToday.rainMm, 4);
+  assert.equal(data.connected, true);
+  for (const hours of [24, 168, 720]) assert.equal((await call(`/api/history?hours=${hours}`)).data.length, 1);
+});
+
+test('the forecaster replaces the computed forecast, and only today onward', async () => {
+  const { env, call, login } = site();
+  await collect(env, NOW);
+  const cookie = await login();
+  const day = dayOf(NOW + 86_400_000);
+  const entry = { day, maxC: 15, minC: 6, icon: 'sun', text: 'נעים' };
+  assert.equal((await call('/api/admin/forecast', { body: { days: [entry] }, cookie })).status, 200);
+  const { ahead } = (await call('/api/home')).data;
+  assert.deepEqual(ahead.map((d) => d.by), ['model', 'forecaster', 'model', 'model', 'model', 'model', 'model']);
+  assert.equal(ahead[1].maxC, 15);
+  assert.equal((await call('/api/admin/forecast', { body: { days: [{ ...entry, day: '2026-12-28' }] }, cookie })).status, 400);
+  assert.equal((await call('/api/admin/forecast', { body: { days: [{ ...entry, minC: 20 }] }, cookie })).status, 400);
+  await collect(env, NOW + 86_400_000);
+  const { days } = (await call('/api/archive?month=2026-12', { now: NOW + 86_400_000 })).data;
+  assert.equal(days.length, 1);
+});
+
+test('managing needs a login: no cookie, forged, expired or cross-site is refused', async () => {
+  const { call, login } = site();
+  const body = { title: 'x' };
+  assert.equal((await call('/api/admin/state')).status, 401);
+  assert.equal((await call('/api/admin/news', { body })).status, 401);
+  assert.equal((await call('/api/admin/news', { body, cookie: `admin=${NOW + 1e9}.${'0'.repeat(64)}` })).status, 401);
+  const cookie = await login();
+  assert.equal((await call('/api/admin/news', { body, cookie })).status, 200);
+  assert.equal((await call('/api/admin/news', { body, cookie, origin: 'https://evil.example' })).status, 403);
+  assert.equal((await call('/api/admin/state', { cookie, now: NOW + 31 * 86_400_000 })).status, 401);
+});
+
+test('login: guesses are limited, and a short password is never accepted', async () => {
+  const { env, call } = site();
+  for (let i = 0; i < 8; i++) assert.equal((await call('/api/login', { body: { password: 'wrong' } })).status, 401);
+  assert.equal((await call('/api/login', { body: { password: PASSWORD } })).status, 429);
+  env.ADMIN_PASSWORD = 'short';
+  assert.equal((await call('/api/login', { body: { password: 'short' } })).status, 503);
+});
+
+test('forum posts stay hidden until approved', async () => {
+  const { call, login } = site();
+  const post = { name: 'א', title: 'גשם', body: 'יורד' };
+  assert.equal((await call('/api/post', { body: post })).status, 200);
+  assert.equal((await call('/api/forum')).data.length, 0);
+  assert.equal((await call('/api/thread?id=1')).status, 404);
+  assert.equal((await call('/api/post', { body: { ...post, parent: 1 } })).status, 404);
+  const cookie = await login();
+  assert.equal((await call('/api/admin/state', { cookie })).data.pending.length, 1);
+  await call('/api/admin/post-approve', { body: { id: 1 }, cookie });
+  await call('/api/post', { body: { ...post, parent: 1 } });
+  assert.equal((await call('/api/thread?id=1')).data.replies.length, 0);
+  await call('/api/admin/post-approve', { body: { id: 2 }, cookie });
+  assert.equal((await call('/api/thread?id=1')).data.replies.length, 1);
+  assert.equal((await call('/api/forum')).data[0].replies, 1);
+  for (let i = 0; i < 4; i++) await call('/api/post', { body: post });
+  assert.equal((await call('/api/post', { body: post })).status, 429);
+});
+
+test('photos: only a real JPEG is stored and served', async () => {
+  const { call, login } = site();
+  const cookie = await login();
+  const send = (bytes) => call('/api/admin/photo', { body: { caption: 'x', data: Buffer.from(bytes).toString('base64') }, cookie });
+  assert.equal((await send('<svg onload=1>')).status, 400);
+  assert.equal((await send([0xff, 0xd8, 0xff, 1])).status, 200);
+  const { res } = await call('/photo/1');
+  assert.equal(res.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await res.arrayBuffer()).byteLength, 4);
+});

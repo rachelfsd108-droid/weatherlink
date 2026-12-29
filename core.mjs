@@ -1,0 +1,395 @@
+// The whole site logic. It runs unchanged on Cloudflare (worker.mjs, D1) and on a computer (server.mjs, SQLite).
+import { Buffer } from 'node:buffer';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { fetchForecast } from './forecast.mjs';
+import { createClient, toMetric } from './weatherlink.mjs';
+
+const HOUR = 3_600_000;
+const FORECAST_EVERY = 0.5 * HOUR;
+const FORECAST_MAX_AGE = 6 * HOUR;
+const SESSION_MS = 30 * 24 * HOUR;
+const COOKIE = 'admin';
+export const MIN_PASSWORD = 12;
+export const MAX_PHOTO_BYTES = 700_000;
+const MAX_BODY = 1_000_000;
+export const ICONS = new Set(['sun', 'part', 'cloud', 'rain', 'storm', 'snow', 'fog', 'wind', 'dust']);
+// Hours shown in a chart, and whether to keep only one point an hour.
+const RANGES = { 24: false, 168: false, 720: true };
+
+const SCHEMA = [
+  'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, t INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS readings (t INTEGER PRIMARY KEY, day TEXT NOT NULL, data TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS readings_day ON readings (day)',
+  'CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, minC REAL, maxC REAL, gustKmh REAL, rainMm REAL, first INTEGER, n INTEGER)',
+  'CREATE TABLE IF NOT EXISTS forecasts (day TEXT PRIMARY KEY, minC REAL, maxC REAL, icon TEXT NOT NULL, text TEXT NOT NULL, t INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, pop INTEGER NOT NULL, t INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS photos (id INTEGER PRIMARY KEY, caption TEXT NOT NULL, data TEXT NOT NULL, t INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY, parent INTEGER, name TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, ok INTEGER NOT NULL, who TEXT NOT NULL, t INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS posts_list ON posts (ok, parent, t)',
+  'CREATE INDEX IF NOT EXISTS posts_who ON posts (who, t)',
+  'CREATE TABLE IF NOT EXISTS attempts (who TEXT NOT NULL, t INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS attempts_who ON attempts (who, t)',
+];
+const ready = new WeakMap();
+export function ensureSchema(db) {
+  if (!ready.has(db)) {
+    const work = db.batch(SCHEMA.map((sql) => db.prepare(sql)));
+    ready.set(db, work);
+    work.catch(() => ready.delete(db));
+  }
+  return ready.get(db);
+}
+
+const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' });
+export const dayOf = (t) => dayFormat.format(new Date(t));
+const addDays = (day, n) => new Date(Date.parse(day) + n * 24 * HOUR).toISOString().slice(0, 10);
+
+const putKv = (db, k, v, now) => db.prepare('INSERT OR REPLACE INTO kv (k, v, t) VALUES (?, ?, ?)').bind(k, JSON.stringify(v), now).run();
+async function getKv(db, ...keys) {
+  const { results } = await db.prepare(`SELECT k, v, t FROM kv WHERE k IN (${keys.map(() => '?').join(',')})`).bind(...keys).all();
+  return Object.fromEntries(results.map((r) => [r.k, { value: JSON.parse(r.v), t: r.t }]));
+}
+
+// ---------- Collecting ----------
+
+const j = (name) => `json_extract(data, '$.${name}')`;
+const POINT = `json_object('measuredAt', ${j('measuredAt')}, ${['temperatureC', 'humidityPct', 'windKmh', 'windGustKmh', 'pressureHpa', 'rainTodayMm']
+  .map((f) => `'${f}', ${j(f)}`).join(', ')})`;
+
+export async function saveReading(db, reading) {
+  const t = Date.parse(reading.measuredAt);
+  const day = dayOf(t);
+  await db.batch([
+    db.prepare('INSERT OR IGNORE INTO readings (t, day, data) VALUES (?, ?, ?)').bind(t, day, JSON.stringify(reading)),
+    // Rain is the day's last total, not its maximum: just after midnight a station can still report yesterday's.
+    db.prepare(`INSERT OR REPLACE INTO days (day, minC, maxC, gustKmh, rainMm, first, n)
+      SELECT day, MIN(${j('temperatureC')}), MAX(${j('temperatureC')}), MAX(${j('windGustKmh')}),
+        (SELECT ${j('rainTodayMm')} FROM readings WHERE day = ?1 ORDER BY t DESC LIMIT 1), MIN(t), COUNT(*)
+      FROM readings WHERE day = ?1 GROUP BY day`).bind(day),
+  ]);
+}
+
+// The database builds the chart data once per new reading, so page views stay cheap.
+async function buildCharts(db, now) {
+  await db.batch(Object.entries(RANGES).map(([hours, hourly]) => db.prepare(
+    `INSERT OR REPLACE INTO kv (k, v, t) SELECT 'history:${hours}', json_group_array(json(p)), ?1 FROM (
+      SELECT ${POINT} AS p FROM readings WHERE t >= ?2 ${hourly ? `AND t IN (SELECT MAX(t) FROM readings WHERE t >= ?2 GROUP BY t / ${HOUR})` : ''} ORDER BY t)`,
+  ).bind(now, now - hours * HOUR)));
+}
+
+export async function collect(env, now = Date.now()) {
+  const { db } = env;
+  await ensureSchema(db);
+  const kv = await getKv(db, 'station', 'forecastTried');
+  try {
+    const client = createClient({ apiKey: env.WEATHERLINK_API_KEY, apiSecret: env.WEATHERLINK_API_SECRET, fetchImpl: env.fetchImpl });
+    let station = kv.station?.value;
+    const wanted = env.WEATHERLINK_STATION_ID;
+    if (!station || (wanted && String(station.id) !== String(wanted))) {
+      const all = await client.stations();
+      const found = wanted ? all.find((s) => String(s.station_id) === String(wanted)) : all[0];
+      if (!found) throw new Error('Station not found in this account');
+      station = { id: found.station_id };
+      await putKv(db, 'station', station, now);
+    }
+    const reading = toMetric(await client.current(station.id));
+    if (!reading.measuredAt) throw new Error('Station returned no readings');
+    const last = await db.prepare('SELECT MAX(t) AS t FROM readings').first();
+    // The station updates about every 15 minutes, so most polls repeat a known reading.
+    if (Date.parse(reading.measuredAt) > (last?.t ?? 0)) {
+      await saveReading(db, reading);
+      await buildCharts(db, now);
+    }
+    await putKv(db, 'status', { ok: true }, now);
+  } catch (err) {
+    console.error(`Station: ${err.message}`);
+    await putKv(db, 'status', { ok: false }, now);
+  }
+  if (now - (kv.forecastTried?.t ?? 0) >= FORECAST_EVERY - 60_000) {
+    try {
+      const forecast = await fetchForecast({ latitude: env.FORECAST_LAT || '31.70', longitude: env.FORECAST_LON || '35.12', fetchImpl: env.fetchImpl });
+      await putKv(db, 'forecast', forecast, now);
+      await putKv(db, 'forecastTried', 1, now);
+    } catch (err) {
+      console.error(`Forecast: ${err.message}`);
+    }
+  }
+}
+export { buildCharts };
+
+// ---------- Login ----------
+
+const passwordOf = (env) => (typeof env.ADMIN_PASSWORD === 'string' && env.ADMIN_PASSWORD.length >= MIN_PASSWORD ? env.ADMIN_PASSWORD : null);
+const hash = (text) => createHash('sha256').update(text).digest();
+const same = (a, b) => timingSafeEqual(hash(a), hash(b));
+const sign = (password, until) => createHmac('sha256', hash(`session:${password}`)).update(String(until)).digest('hex');
+
+export function isAdmin(request, env, ctx) {
+  if (ctx.localAdmin) return true;
+  const password = passwordOf(env);
+  const value = request.headers.get('cookie')?.match(/(?:^|;\s*)admin=(\d+)\.([0-9a-f]{64})(?:;|$)/);
+  if (!password || !value || Number(value[1]) < ctx.now) return false;
+  return same(value[2], sign(password, value[1]));
+}
+
+// ---------- Input checks ----------
+
+class Refused extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+function text(value, max, name, required = true) {
+  const clean = typeof value === 'string' ? value.replace(/\r\n/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim() : '';
+  if (required && !clean) throw new Refused(`חסר: ${name}.`);
+  if (clean.length > max) throw new Refused(`${name}: אפשר עד ${max} תווים.`);
+  return clean;
+}
+function degrees(value, name) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < -20 || value > 55) throw new Refused(`${name}: צריך מספר בין 20- ל-55.`);
+  return Math.round(value);
+}
+const idOf = (value) => {
+  if (!Number.isSafeInteger(value) || value < 1) throw new Refused('הפריט לא נמצא.', 404);
+  return value;
+};
+
+async function readJson(request) {
+  if (!request.headers.get('content-type')?.startsWith('application/json')) throw new Refused('הבקשה לא תקינה.');
+  if (Number(request.headers.get('content-length')) > MAX_BODY) throw new Refused('הקובץ גדול מדי.', 413);
+  const raw = await request.text();
+  if (raw.length > MAX_BODY) throw new Refused('הקובץ גדול מדי.', 413);
+  let body = null;
+  try { body = JSON.parse(raw); } catch { /* refused below */ }
+  if (!body || typeof body !== 'object') throw new Refused('הבקשה לא תקינה.');
+  return body;
+}
+
+// ---------- Reading ----------
+
+const NEWS = 'SELECT id, title, body, pop, t FROM news ORDER BY t DESC LIMIT 30';
+const PHOTOS = 'SELECT id, caption, t FROM photos ORDER BY t DESC LIMIT ?';
+const THREADS = `SELECT id, name, title, t, (SELECT COUNT(*) FROM posts r WHERE r.ok = 1 AND r.parent = p.id) AS replies
+  FROM posts p WHERE ok = 1 AND parent IS NULL ORDER BY t DESC LIMIT ?`;
+const rows = async (statement) => (await statement.all()).results;
+
+function modelDays(forecast) {
+  return Object.fromEntries((forecast?.daily ?? []).map((d) => [dayOf(d.t), d]));
+}
+
+async function home(env, now) {
+  const { db } = env;
+  const today = dayOf(now);
+  const [kv, last, past, own, news, photos, threads] = await Promise.all([
+    getKv(db, 'status', 'forecast', 'message'),
+    db.prepare('SELECT data FROM readings ORDER BY t DESC LIMIT 1').first(),
+    rows(db.prepare('SELECT d.*, f.maxC AS saidMax, f.minC AS saidMin, f.icon AS saidIcon FROM days d LEFT JOIN forecasts f ON f.day = d.day WHERE d.day >= ? AND d.day <= ? ORDER BY d.day').bind(addDays(today, -3), today)),
+    rows(db.prepare('SELECT * FROM forecasts WHERE day >= ? ORDER BY day LIMIT 7').bind(today)),
+    rows(db.prepare(NEWS)),
+    rows(db.prepare(PHOTOS).bind(3)),
+    rows(db.prepare(THREADS).bind(4)),
+  ]);
+  // An old forecast misleads more than a missing one.
+  const forecast = kv.forecast && now - kv.forecast.t < FORECAST_MAX_AGE ? kv.forecast.value : null;
+  const model = modelDays(forecast);
+  const mine = Object.fromEntries(own.map((f) => [f.day, f]));
+  const ahead = [];
+  for (let i = 0; i < 7; i++) {
+    const day = addDays(today, i);
+    if (mine[day]) ahead.push({ ...mine[day], by: 'forecaster' });
+    else if (model[day]) ahead.push({ day, minC: model[day].minC, maxC: model[day].maxC, code: model[day].code, rainMm: model[day].rainMm, rainChance: model[day].rainChance, by: 'model' });
+  }
+  const message = kv.message?.value;
+  return {
+    now, today,
+    current: last ? JSON.parse(last.data) : null,
+    connected: kv.status?.value.ok ?? false,
+    past: past.filter((d) => d.day < today),
+    measuredToday: past.find((d) => d.day === today) ?? null,
+    ahead,
+    hourly: forecast?.hourly.filter((h) => h.t + HOUR > now).slice(0, 48) ?? [],
+    sun: model[today] ? { sunrise: model[today].sunrise, sunset: model[today].sunset } : null,
+    message: message && message.until > now ? message : null,
+    news, photos, threads,
+  };
+}
+
+const json = (data, status = 200, headers = {}) =>
+  new Response(typeof data === 'string' ? data : JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } });
+
+const GET = {
+  '/api/home': async (env, url, ctx) => json(await home(env, ctx.now)),
+  '/api/history': async ({ db }, url) => {
+    const hours = Object.hasOwn(RANGES, url.searchParams.get('hours')) ? url.searchParams.get('hours') : '24';
+    const row = await db.prepare('SELECT v FROM kv WHERE k = ?').bind(`history:${hours}`).first();
+    return json(row?.v ?? '[]');
+  },
+  '/api/archive': async ({ db }, url, ctx) => {
+    const today = dayOf(ctx.now);
+    const month = url.searchParams.get('month') ?? today.slice(0, 7);
+    if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(month)) throw new Refused('חודש לא תקין.');
+    const [days, first] = await Promise.all([
+      rows(db.prepare('SELECT d.*, f.maxC AS saidMax, f.minC AS saidMin, f.icon AS saidIcon, f.text AS saidText FROM days d LEFT JOIN forecasts f ON f.day = d.day WHERE d.day >= ? AND d.day <= ? ORDER BY d.day DESC').bind(`${month}-01`, `${month}-31`)),
+      db.prepare('SELECT MIN(day) AS day FROM days').first(),
+    ]);
+    return json({ month, today, first: first?.day ?? null, days });
+  },
+  '/api/photos': async ({ db }) => json(await rows(db.prepare(PHOTOS).bind(60))),
+  '/api/forum': async ({ db }) => json(await rows(db.prepare(THREADS).bind(100))),
+  '/api/thread': async ({ db }, url) => {
+    const id = idOf(Number(url.searchParams.get('id')));
+    const posts = await rows(db.prepare('SELECT id, name, title, body, t FROM posts WHERE ok = 1 AND (id = ?1 AND parent IS NULL OR parent = ?1) ORDER BY t LIMIT 500').bind(id));
+    if (posts[0]?.id !== id) throw new Refused('הדיון לא נמצא.', 404);
+    return json({ thread: posts[0], replies: posts.slice(1) });
+  },
+  '/api/me': async (env, url, ctx, request) => json({ admin: isAdmin(request, env, ctx), local: Boolean(ctx.localAdmin), configured: Boolean(passwordOf(env)) }),
+};
+
+const ADMIN_GET = {
+  '/api/admin/state': async ({ db }, url, ctx) => {
+    const today = dayOf(ctx.now);
+    const [kv, own, pending, approved, news, photos] = await Promise.all([
+      getKv(db, 'forecast', 'message', 'status'),
+      rows(db.prepare('SELECT * FROM forecasts WHERE day >= ? ORDER BY day LIMIT 7').bind(today)),
+      rows(db.prepare('SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent WHERE p.ok = 0 ORDER BY p.t LIMIT 100')),
+      rows(db.prepare('SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent WHERE p.ok = 1 ORDER BY p.t DESC LIMIT 50')),
+      rows(db.prepare(NEWS)),
+      rows(db.prepare(PHOTOS).bind(60)),
+    ]);
+    const model = modelDays(kv.forecast?.value);
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const day = addDays(today, i);
+      return { day, own: own.find((f) => f.day === day) ?? null, model: model[day] ? { minC: model[day].minC, maxC: model[day].maxC, code: model[day].code } : null };
+    });
+    const message = kv.message?.value;
+    return json({ days, pending, approved, news, photos, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
+  },
+};
+
+// ---------- Writing ----------
+
+const POST = {
+  '/api/login': async (env, body, ctx, request) => {
+    const password = passwordOf(env);
+    if (!password) throw new Refused(`הכניסה עוד לא הוגדרה. צריך להגדיר ADMIN_PASSWORD באורך ${MIN_PASSWORD} תווים לפחות.`, 503);
+    const { db } = env;
+    const recent = await db.prepare('SELECT COUNT(*) AS n FROM attempts WHERE who = ? AND t > ?').bind(ctx.who, ctx.now - HOUR / 4).first();
+    if (recent.n >= 8) throw new Refused('יותר מדי ניסיונות. אפשר לנסות שוב בעוד רבע שעה.', 429);
+    if (!same(typeof body.password === 'string' ? body.password : '', password)) {
+      await db.batch([
+        db.prepare('INSERT INTO attempts (who, t) VALUES (?, ?)').bind(ctx.who, ctx.now),
+        db.prepare('DELETE FROM attempts WHERE t < ?').bind(ctx.now - 24 * HOUR),
+      ]);
+      throw new Refused('הסיסמה לא נכונה.', 401);
+    }
+    const until = ctx.now + SESSION_MS;
+    const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
+    return json({ ok: true }, 200, { 'Set-Cookie': `${COOKIE}=${until}.${sign(password, until)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_MS / 1000}${secure}` });
+  },
+  '/api/logout': async () => json({ ok: true }, 200, { 'Set-Cookie': `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0` }),
+  '/api/post': async ({ db }, body, ctx) => {
+    // People never see this field; automatic spam fills it.
+    if (body.website) return json({ ok: true });
+    const parent = body.parent == null ? null : idOf(body.parent);
+    const name = text(body.name, 30, 'שם');
+    const title = parent ? '' : text(body.title, 90, 'נושא');
+    const message = text(body.body, 2000, 'הודעה');
+    if (parent && !(await db.prepare('SELECT id FROM posts WHERE id = ? AND ok = 1 AND parent IS NULL').bind(parent).first())) throw new Refused('הדיון לא נמצא.', 404);
+    const [mine, waiting] = await Promise.all([
+      db.prepare('SELECT COUNT(*) AS n FROM posts WHERE who = ? AND t > ?').bind(ctx.who, ctx.now - HOUR).first(),
+      db.prepare('SELECT COUNT(*) AS n FROM posts WHERE ok = 0').first(),
+    ]);
+    if (mine.n >= 6) throw new Refused('שלחת כמה הודעות בשעה האחרונה. אפשר להמשיך עוד מעט.', 429);
+    if (waiting.n >= 500) throw new Refused('יש הרבה הודעות שמחכות לאישור. כדאי לנסות שוב מאוחר יותר.', 503);
+    await db.prepare('INSERT INTO posts (parent, name, title, body, ok, who, t) VALUES (?, ?, ?, ?, 0, ?, ?)').bind(parent, name, title, message, ctx.who, ctx.now).run();
+    return json({ ok: true });
+  },
+};
+
+const ADMIN_POST = {
+  '/api/admin/forecast': async ({ db }, body, ctx) => {
+    const today = dayOf(ctx.now);
+    const last = addDays(today, 6);
+    if (!Array.isArray(body.days) || body.days.length > 7) throw new Refused('הבקשה לא תקינה.');
+    const work = body.days.map((d) => {
+      // Past days are locked, so the archive shows what was really forecast.
+      if (typeof d?.day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(d.day) || d.day < today || d.day > last) throw new Refused('אפשר לעדכן רק את היום ואת ששת הימים הבאים.');
+      if (d.clear) return db.prepare('DELETE FROM forecasts WHERE day = ?').bind(d.day);
+      const minC = degrees(d.minC, 'טמפרטורת לילה'), maxC = degrees(d.maxC, 'טמפרטורת יום');
+      if (minC > maxC) throw new Refused('טמפרטורת הלילה גבוהה מטמפרטורת היום.');
+      if (!ICONS.has(d.icon)) throw new Refused('צריך לבחור מצב שמיים.');
+      return db.prepare('INSERT OR REPLACE INTO forecasts (day, minC, maxC, icon, text, t) VALUES (?, ?, ?, ?, ?, ?)').bind(d.day, minC, maxC, d.icon, text(d.text, 80, 'תיאור', false), ctx.now);
+    });
+    if (work.length) await db.batch(work);
+    return json({ ok: true });
+  },
+  '/api/admin/message': async ({ db }, body, ctx) => {
+    if (body.clear) await db.prepare("DELETE FROM kv WHERE k = 'message'").run();
+    else {
+      if (![12, 24, 72, 168].includes(body.hours)) throw new Refused('משך הצגה לא תקין.');
+      await putKv(db, 'message', { title: text(body.title, 80, 'כותרת'), text: text(body.text, 600, 'טקסט'), at: ctx.now, until: ctx.now + body.hours * HOUR }, ctx.now);
+    }
+    return json({ ok: true });
+  },
+  '/api/admin/news': async ({ db }, body, ctx) => {
+    await db.prepare('INSERT INTO news (title, body, pop, t) VALUES (?, ?, ?, ?)').bind(text(body.title, 120, 'כותרת'), text(body.body, 3000, 'תוכן', false), body.pop ? 1 : 0, ctx.now).run();
+    return json({ ok: true });
+  },
+  '/api/admin/news-delete': async ({ db }, body) => {
+    await db.prepare('DELETE FROM news WHERE id = ?').bind(idOf(body.id)).run();
+    return json({ ok: true });
+  },
+  '/api/admin/photo': async ({ db }, body, ctx) => {
+    const data = typeof body.data === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(body.data) ? body.data : '';
+    const bytes = Buffer.from(data, 'base64');
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw new Refused('אפשר להעלות רק תמונה.');
+    if (bytes.length > MAX_PHOTO_BYTES) throw new Refused('התמונה גדולה מדי.', 413);
+    await db.prepare('INSERT INTO photos (caption, data, t) VALUES (?, ?, ?)').bind(text(body.caption, 120, 'כיתוב'), data, ctx.now).run();
+    return json({ ok: true });
+  },
+  '/api/admin/photo-delete': async ({ db }, body) => {
+    await db.prepare('DELETE FROM photos WHERE id = ?').bind(idOf(body.id)).run();
+    return json({ ok: true });
+  },
+  '/api/admin/post-approve': async ({ db }, body) => {
+    await db.prepare('UPDATE posts SET ok = 1 WHERE id = ?').bind(idOf(body.id)).run();
+    return json({ ok: true });
+  },
+  '/api/admin/post-delete': async ({ db }, body) => {
+    const id = idOf(body.id);
+    await db.prepare('DELETE FROM posts WHERE id = ?1 OR parent = ?1').bind(id).run();
+    return json({ ok: true });
+  },
+};
+
+async function photo(db, path) {
+  const row = await db.prepare('SELECT data FROM photos WHERE id = ?').bind(Number(path[1])).first();
+  if (!row) return new Response('Not found', { status: 404 });
+  return new Response(Buffer.from(row.data, 'base64'), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' } });
+}
+
+// Returns a Response for /api and /photo paths, and null for anything else.
+export async function handle(request, env, { ip = '', localAdmin = false, now = Date.now() } = {}) {
+  const url = new URL(request.url);
+  const picture = url.pathname.match(/^\/photo\/(\d{1,9})$/);
+  if (!picture && !url.pathname.startsWith('/api/')) return null;
+  // Addresses are kept only as a daily hash, enough to limit floods.
+  const who = hash(`${ip}|${dayOf(now)}|${env.ADMIN_PASSWORD ?? ''}`).toString('hex').slice(0, 24);
+  const ctx = { localAdmin, now, who };
+  try {
+    await ensureSchema(env.db);
+    if (picture && request.method === 'GET') return await photo(env.db, picture);
+    const admin = url.pathname.startsWith('/api/admin/');
+    const get = request.method === 'GET';
+    const table = get ? (admin ? ADMIN_GET : GET) : request.method === 'POST' ? (admin ? ADMIN_POST : POST) : {};
+    if (!Object.hasOwn(table, url.pathname)) return json({ error: 'לא נמצא.' }, 404);
+    if (!get && request.headers.get('origin') !== url.origin) return json({ error: 'הבקשה נחסמה.' }, 403);
+    if (admin && !isAdmin(request, env, ctx)) return json({ error: 'צריך להתחבר כמנהל.' }, 401);
+    return get ? await table[url.pathname](env, url, ctx, request) : await table[url.pathname](env, await readJson(request), ctx, request);
+  } catch (err) {
+    if (err instanceof Refused) return json({ error: err.message }, err.status);
+    console.error(err);
+    return json({ error: 'משהו השתבש. כדאי לנסות שוב.' }, 500);
+  }
+}

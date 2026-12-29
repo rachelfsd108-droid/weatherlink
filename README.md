@@ -1,0 +1,34 @@
+# ביתר במעלות
+
+אתר מזג האוויר של ביתר עילית: מדידות חיות מתחנת WeatherLink, תחזית החזאי, ארכיון, חדשות, תמונות ופורום.
+
+## הפעלה במחשב
+
+צריך Node.js בגרסה 22.13 ומעלה, וקובץ `.env` עם המפתחות של התחנה (ראו `.env.example`).
+
+    node server.mjs
+
+האתר: http://localhost:4310 | ניהול: http://localhost:4310/admin (במחשב הזה נכנסים בלי סיסמה)
+
+בדיקה מלאה לפני כל שינוי: `npm run check`. אותה בדיקה רצה לבד ב-GitHub בכל שינוי (לשונית Actions).
+
+## העלאה לאוויר (Cloudflare)
+
+1. ב-Cloudflare: Workers & Pages, ואז Create, ואז Import a repository, ולבחור במאגר הזה. השם חייב להיות `weatherlink`. ב-Build command לכתוב `npm run check`, כדי שגרסה שנכשלה בבדיקה לא תעלה לאוויר.
+2. אחרי ההעלאה הראשונה, ב-Settings, תחת Variables and Secrets, להוסיף כ-Secret:
+   - `WEATHERLINK_API_KEY`
+   - `WEATHERLINK_API_SECRET`
+   - `ADMIN_PASSWORD`, סיסמת המנהל, 12 תווים לפחות
+   - `WEATHERLINK_STATION_ID`, רק אם יש כמה תחנות בחשבון
+3. המדידות מתחילות להיאסף בתוך חמש דקות.
+
+מכאן והלאה כל שינוי במאגר עולה לאתר לבד.
+
+## מבנה
+
+- `public/`: הדפים, העיצוב והלוגו
+- `core.mjs`: כל הלוגיקה, זהה במחשב ובענן
+- `worker.mjs`: הפעלה ב-Cloudflare. `server.mjs`, `sqlite.mjs`: הפעלה במחשב
+- `weatherlink.mjs`, `forecast.mjs`: חיבור לתחנה ולתחזית הממוחשבת
+
+שם האתר מופיע ב-`public/base.js`, ב-`public/app.webmanifest` ובקובץ הזה.
