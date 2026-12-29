@@ -14,29 +14,29 @@ async function act(path, body, done) {
     return false;
   }
 }
-const button = (label, run) => { const b = el('button', label, { type: 'button' }); b.addEventListener('click', run); return b; };
+const button = (ic, label, run) => { const b = withIcon('button', ic, label, { type: 'button' }); b.addEventListener('click', run); return b; };
 // Deleting takes a second click, because it cannot be undone.
 function deleteButton(run) {
-  const b = button('מחיקה', () => {
+  const b = button('trash', 'מחיקה', () => {
     if (b.dataset.sure) return run();
     b.dataset.sure = '1';
-    b.textContent = 'למחוק לתמיד?';
-    setTimeout(() => { delete b.dataset.sure; b.textContent = 'מחיקה'; }, 4_000);
+    b.lastChild.data = 'למחוק לתמיד?';
+    setTimeout(() => { delete b.dataset.sure; b.lastChild.data = 'מחיקה'; }, 4_000);
   });
   return b;
 }
 
 function dayRow({ day, own, model }, i) {
-  const field = (label, node) => el('label', label, {}, node);
+  const field = (ic, label, node) => el('label', null, {}, withIcon('span', ic, label), node);
   const number = (key) => el('input', null, { type: 'number', min: -20, max: 55, step: 1, 'data-k': key, value: own ? own[key] : '', placeholder: model ? Math.round(model[key]) : '' });
   const select = el('select', null, { 'data-k': 'icon' }, ...Object.entries(SKIES).map(([k, name]) => el('option', name, { value: k })));
   select.value = own?.icon ?? skyOf(model?.code);
   return el('div', null, { class: 'editDay', 'data-i': i }, el('b', `${i ? weekday(day) : 'היום'} ${shortDate(noon(day))}`),
-    field('יום', number('maxC')), field('לילה', number('minC')), field('שמיים', select), field('תיאור קצר', el('input', null, { maxlength: 80, 'data-k': 'text', value: own?.text ?? '' })));
+    field('sun', 'יום', number('maxC')), field('moon', 'לילה', number('minC')), field('part', 'שמיים', select), field('pencil', 'תיאור קצר', el('input', null, { maxlength: 80, 'data-k': 'text', value: own?.text ?? '' })));
 }
 function postRow(p, pending) {
   const actions = el('div', null, { class: 'row' });
-  if (pending) actions.append(button('אישור', () => act('post-approve', { id: p.id }, 'ההודעה פורסמה.')));
+  if (pending) actions.append(button('ok', 'אישור', () => act('post-approve', { id: p.id }, 'ההודעה פורסמה.')));
   actions.append(deleteButton(() => act('post-delete', { id: p.id }, 'ההודעה נמחקה.')));
   return el('li', null, {}, el('b', p.parent ? `תגובה ל: ${p.thread ?? 'דיון שנמחק'}` : p.title), el('small', `${p.name}, ${ago(p.t)}`), el('p', p.body), actions);
 }
@@ -60,7 +60,7 @@ async function load() {
   $('pending').replaceChildren(...(s.pending.length ? s.pending.map((p) => postRow(p, true)) : [none('אין הודעות שמחכות.')]));
   $('approved').replaceChildren(...(s.approved.length ? s.approved.map((p) => postRow(p, false)) : [none('עוד לא פורסמו הודעות.')]));
   $('newsList').replaceChildren(...s.news.map((n) => el('li', null, {}, el('b', n.title), el('small', `${ago(n.t)}${n.pop ? ', קופצת באתר' : ''}`), el('div', null, { class: 'row' }, deleteButton(() => act('news-delete', { id: n.id }, 'החדשה נמחקה.'))))));
-  $('photoList').replaceChildren(...s.photos.map((p) => el('figure', null, {}, el('img', null, { src: `/photo/${p.id}`, alt: p.caption, loading: 'lazy' }), el('figcaption', p.caption), deleteButton(() => act('photo-delete', { id: p.id }, 'התמונה נמחקה.')))));
+  $('photoList').replaceChildren(...s.photos.map((p) => el('figure', null, {}, el('img', null, { src: `/photo/${p.id}`, alt: p.caption, loading: 'lazy' }), withIcon('figcaption', 'camera', p.caption), deleteButton(() => act('photo-delete', { id: p.id }, 'התמונה נמחקה.')))));
   if (s.message && !$('mTitle').value && !$('mText').value) { $('mTitle').value = s.message.title; $('mText').value = s.message.text; }
 }
 function showLogin() { $('panel').hidden = true; $('login').hidden = false; }

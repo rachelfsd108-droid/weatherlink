@@ -1,10 +1,10 @@
 const id = Number(new URLSearchParams(location.search).get('id')) || null;
-const post = (p) => el('div', null, { class: 'post' }, el('b', p.name), el('small', ago(p.t)), el('p', p.body));
+const post = (p) => el('div', null, { class: 'post' }, withIcon('b', 'user', p.name), withIcon('small', 'clock', ago(p.t)), el('p', p.body));
 
 async function load() {
   if (!id) {
     const threads = await api('/api/forum');
-    $('threads').replaceChildren(...(threads.length ? threads.map((t) => el('li', null, {}, el('a', t.title, { href: `/forum?id=${t.id}` }), el('small', `${t.name}, ${t.replies} תגובות, ${ago(t.t)}`))) : [el('li', 'עוד אין דיונים. אפשר לפתוח את הראשון.')]));
+    $('threads').replaceChildren(...(threads.length ? threads.map((t) => el('li', null, {}, icon('chat'), el('a', t.title, { href: `/forum?id=${t.id}` }), el('small', `${t.name}, ${t.replies} תגובות, ${ago(t.t)}`))) : [el('li', 'עוד אין דיונים. אפשר לפתוח את הראשון.')]));
     return;
   }
   $('list').hidden = true;
@@ -12,7 +12,7 @@ async function load() {
   $('formTitle').textContent = 'תגובה';
   const { thread, replies } = await api(`/api/thread?id=${id}`);
   $('thread').hidden = false;
-  $('thread').replaceChildren(el('a', 'לכל הדיונים', { href: '/forum' }), el('h1', thread.title), post(thread), ...replies.map(post));
+  $('thread').replaceChildren(withIcon('a', 'prev', 'לכל הדיונים', { class: 'back', href: '/forum' }), withIcon('h1', 'chat', thread.title), post(thread), ...replies.map(post));
 }
 load().catch((err) => { $('status').textContent = err.message; if (err.status === 404) [...$('form').children].forEach((c) => { c.hidden = c.id !== 'status'; }); });
 

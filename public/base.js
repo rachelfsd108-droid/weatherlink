@@ -1,5 +1,5 @@
 // Shared by every page: helpers, header, footer and the news pop-up.
-const SITE = { name: 'ביתר במעלות', slogan: 'מזג האוויר מהגג שלנו' };
+const SITE = { name: 'ביתר WEATHER', slogan: 'לא צריך לנחש מה קורה בחוץ', about: 'ביתר WEATHER מביאה את השמיים אליכם, עם נתוני אמת מכל רגע ומכל שינוי במזג האוויר' };
 const HOUR = 3_600_000;
 const TZ = 'Asia/Jerusalem';
 const $ = (id) => document.getElementById(id);
@@ -60,6 +60,10 @@ function icon(name, label) {
   return root;
 }
 
+// Icon first, then the text. In HTML the same is written as data-ic="name".
+const withIcon = (tag, name, text, attrs = {}) => el(tag, null, attrs, icon(name), text);
+addEventListener('DOMContentLoaded', () => document.querySelectorAll('[data-ic]').forEach((node) => node.prepend(icon(node.dataset.ic))));
+
 async function api(path, body) {
   let res, data;
   try {
@@ -95,15 +99,15 @@ function clothing(f) {
 // ---------- Header, footer, pop-up ----------
 
 (function shell() {
-  const pages = [['/', 'עכשיו'], ['/archive', 'ארכיון'], ['/photos', 'תמונות'], ['/forum', 'פורום']];
+  const pages = [['/', 'עכשיו', 'now'], ['/archive', 'ארכיון', 'calendar'], ['/photos', 'תמונות', 'camera'], ['/forum', 'פורום', 'chat']];
   const here = location.pathname.replace(/\.html$/, '');
-  const nav = el('nav', null, { 'aria-label': 'ראשי' }, ...pages.map(([href, name]) => el('a', name, here === href ? { href, 'aria-current': 'page' } : { href })));
+  const nav = el('nav', null, { 'aria-label': 'ראשי' }, ...pages.map(([href, name, ic]) => withIcon('a', ic, name, here === href ? { href, 'aria-current': 'page' } : { href })));
   const brand = el('a', null, { class: 'brand', href: '/' }, icon('logo'), el('span', null, {}, el('b', SITE.name), el('small', SITE.slogan)));
   $('header').append(brand, nav);
   document.title = document.title ? `${document.title} | ${SITE.name}` : SITE.name;
   addEventListener('DOMContentLoaded', () => {
     document.body.append(el('footer', null, {}, el('div', null, { class: 'wrap' },
-      el('span', `${SITE.name}, תחנת מזג האוויר של ביתר עילית`), el('a', 'כניסת מנהל', { href: '/admin' }))));
+      withIcon('span', 'station', `${SITE.slogan} – ${SITE.about}`), withIcon('a', 'lock', 'כניסת מנהל', { href: '/admin' }))));
   });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 })();
@@ -118,8 +122,8 @@ const popups = (() => {
     const open = items.filter((n) => !closed.includes(n.id));
     if (!open.length) return;
     const item = open[next++ % open.length];
-    const close = el('button', 'סגירה', { type: 'button' });
-    const box = el('aside', null, { class: 'pop', role: 'status' }, el('b', item.title), ...(item.body ? [el('p', item.body)] : []), close);
+    const close = withIcon('button', 'close', 'סגירה', { type: 'button' });
+    const box = el('aside', null, { class: 'pop', role: 'status' }, withIcon('b', 'news', item.title), ...(item.body ? [el('p', item.body)] : []), close);
     close.addEventListener('click', () => {
       closed = [...closed, item.id].slice(-50);
       try { localStorage.setItem('closedNews', JSON.stringify(closed)); } catch { /* storage is off */ }
