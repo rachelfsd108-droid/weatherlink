@@ -11,39 +11,54 @@
 <link rel="manifest" href="/app.webmanifest">
 <link rel="preload" href="/fonts/fredoka-hebrew-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/features.css">
 </head>
 <body>
 <div class="head"><div class="wrap"><header id="header"></header></div></div>
 <script src="/icons.js"></script>
+<script src="/icons-more.js"></script>
 <script src="/base.js"></script>
 <main class="wrap">
-<h1 data-ic="lock">ניהול האתר</h1>
+<h1 data-ic="lock" id="adminTitle">ניהול האתר</h1>
 <form class="form" id="login" hidden><label><span data-ic="lock">סיסמה</span><input id="password" type="password" autocomplete="current-password" required></label><button class="btn" type="submit" data-ic="ok">כניסה</button></form>
 <p id="status" role="status"></p>
+<!-- Every section here is a screen of its own. admin.js makes its button from the h2; one without data-group goes under "לאשר ולנהל". -->
 <div id="panel" hidden>
-  <section><h2 data-ic="bell">הודעות שמחכות לאישור <span id="count"></span></h2><ul class="list" id="pending"></ul></section>
-  <section><h2 data-ic="part">התחזית שלי</h2><p class="lead">יום שנשאר ריק יוצג לפי התחזית הממוחשבת. כשיום מסתיים התחזית שלו ננעלת ועוברת לארכיון.</p>
-    <form id="forecast"><div class="edit" id="editDays"></div><button class="btn" type="submit" data-ic="save">שמירת התחזית</button></form></section>
-  <section><h2 data-ic="trend">מה אמר החזאי ומה נמדד</h2><p class="lead" id="miss"></p><div class="scroll"><table id="compare"></table></div></section>
-  <section><h2 data-ic="clock">תזכורות לחזאי</h2><p class="lead">אם חסרה תחזית למחר, תישלח תזכורת כמה שעות לפני המועד, עוד אחת רבע שעה לפניו, והודעה כשהאתר עובר לתחזית הממוחשבת. בשבת ובחג לא נשלח כלום, ובערב שבת וחג המועד הוא 12:00.</p>
+  <div id="home"><ul class="today" id="today"></ul><div id="tiles"></div></div>
+  <section data-screen="forecast" data-group="write"><h2 data-ic="part">תחזית יומית</h2><p class="lead">לחיצה על "עריכה" פותחת את הערכים של היום, ואפשר לשנות כל אחד מהם. מה שלא משנים נשאר לפי המחשב ומתעדכן לבד. כשיום מסתיים התחזית שלו ננעלת ועוברת לארכיון.</p>
+    <ul class="values" id="editDays"></ul></section>
+  <section data-screen="hours" data-group="write"><h2 data-ic="clock">תחזית שעתית</h2><p class="lead">בוחרים יום, ואז לוחצים "עריכה" ליד השעה. אפשר להחיל את השינוי על כמה שעות ברצף.</p>
+    <div class="ranges" id="hourDays" role="group" aria-label="יום"></div><ul class="values" id="editHours"></ul></section>
+  <section data-screen="message" data-group="write"><h2 data-ic="user">הודעה בראש דף הבית</h2><p class="lead">מה שנכתב כאן מופיע בגדול בראש דף הבית.</p>
+    <form class="form" id="message"><label><span data-ic="tag">כותרת</span><input id="mTitle" maxlength="80" required></label><label><span data-ic="pencil">טקסט</span><textarea id="mText" rows="3" maxlength="600" required></textarea></label>
+    <label><span data-ic="clock">כמה זמן להציג</span><select id="mHours"><option value="12">12 שעות</option><option value="24" selected>יממה</option><option value="72">שלושה ימים</option><option value="168">שבוע</option></select></label>
+    <div class="row"><button class="btn" type="submit" data-ic="send">פרסום</button><button type="button" id="mClear" data-ic="trash">הסרה מהאתר</button></div></form></section>
+  <section data-screen="news" data-group="write"><h2 data-ic="news">חדשות</h2>
+    <form class="form card" id="newsForm"><h3 data-ic="add"><span id="newsFormTitle">הוספת חדשה</span></h3><label><span data-ic="tag">כותרת</span><input id="nTitle" maxlength="120" required></label><label><span data-ic="pencil">תוכן, לא חובה</span><textarea id="nBody" rows="4" maxlength="3000"></textarea></label>
+    <label class="check"><input type="checkbox" id="nPop" checked><span data-ic="bell">להקפיץ באתר מדי פעם, במשך שלושה ימים</span></label><div class="row"><button class="btn" type="submit" data-ic="save">שמירה ופרסום</button><button type="button" id="nCancel" data-ic="close" hidden>ביטול העריכה</button></div></form>
+    <h3 data-ic="news">חדשות שבאתר</h3><ul class="list" id="newsList"></ul></section>
+  <section data-screen="photos" data-group="write"><h2 data-ic="camera">תמונות</h2>
+    <form class="form card" id="photoForm"><h3 data-ic="add">הוספת תמונה</h3><label><span data-ic="camera">תמונה</span><input type="file" id="pFile" accept="image/*" required></label><label><span data-ic="pencil">כיתוב</span><input id="pCaption" maxlength="120" required></label><div class="row"><button class="btn" type="submit" data-ic="upload">העלאה לאתר</button></div></form>
+    <h3 data-ic="camera">תמונות שבאתר</h3><div class="photos all" id="photoList"></div></section>
+  <section data-screen="pages" data-group="write"><h2 data-ic="page">דפים</h2><p class="lead">כל דף מקבל כתובת משלו ומופיע לבד בתפריט הצד, תחת "דפים נוספים".</p>
+    <form class="form card" id="pageForm"><h3 data-ic="add"><span id="pageFormTitle">הוספת דף</span></h3><label><span data-ic="tag">שם הדף</span><input id="gTitle" maxlength="60" required></label><label><span data-ic="pencil">מה כתוב בדף</span><textarea id="gBody" rows="8" maxlength="8000"></textarea></label>
+    <label><span data-ic="camera">תמונה, לא חובה</span><input type="file" id="gFile" accept="image/*"></label><label class="check" id="gRemoveRow" hidden><input type="checkbox" id="gRemove"><span data-ic="trash">להסיר את התמונה שבדף</span></label><div class="row"><button class="btn" type="submit" data-ic="save">שמירה ופרסום</button><button type="button" id="gCancel" data-ic="close" hidden>ביטול העריכה</button></div></form>
+    <h3 data-ic="page">דפים שבאתר</h3><ul class="list" id="pageList"></ul></section>
+  <section data-screen="pending"><h2 data-ic="bell">הודעות שמחכות לאישור <span id="count"></span></h2><ul class="list" id="pending"></ul></section>
+  <section data-screen="guests"><h2 data-ic="camera">תמונות מגולשים שמחכות לאישור</h2><div class="photos all" id="guestPhotos"></div></section>
+  <section data-screen="contacts"><h2 data-ic="mail">פניות מ"צרו קשר"</h2><ul class="list" id="contacts"></ul></section>
+  <section data-screen="forum"><h2 data-ic="chat">הודעות שפורסמו בפורום</h2><p class="lead">כל ההודעות, גם הישנות. מחיקה של דיון מוחקת גם את התגובות שבו.</p><form id="postFind" class="row" role="search"><label class="find"><span data-ic="search">חיפוש הודעה או שם</span><input type="search" id="postSearch" maxlength="20"></label><button type="submit" data-ic="search">חיפוש</button></form><ul class="list" id="approved"></ul><button type="button" id="postMore" data-ic="calendar" hidden>הודעות ישנות יותר</button></section>
+  <section data-screen="compare" data-group="follow"><h2 data-ic="trend">מה אמר החזאי ומה נמדד</h2><p class="lead" id="miss"></p><div class="scroll"><table id="compare"></table></div></section>
+  <section data-screen="reminders" data-group="follow"><h2 data-ic="clock">תזכורות לחזאי</h2><p class="lead">אם חסרה תחזית למחר, תישלח תזכורת כמה שעות לפני המועד, עוד אחת רבע שעה לפניו, והודעה כשהאתר עובר לתחזית הממוחשבת. בשבת ובחג לא נשלח כלום, ובערב שבת וחג המועד הוא 12:00.</p>
     <form class="form" id="reminders"><label class="check"><input type="checkbox" id="rOn"><span data-ic="bell">לשלוח תזכורות</span></label>
     <label><span data-ic="clock">עד איזו שעה למלא</span><input type="time" id="rTime" min="07:00" required></label>
     <label><span data-ic="bell">תזכורת ראשונה</span><select id="rHours"><option value="1">שעה לפני</option><option value="2">שעתיים לפני</option><option value="3">3 שעות לפני</option><option value="4">4 שעות לפני</option><option value="5">5 שעות לפני</option><option value="6">6 שעות לפני</option></select></label>
     <p id="rChannels"></p>
     <div class="row"><button class="btn" type="submit" data-ic="save">שמירה</button><button type="button" id="rTest" data-ic="send">שליחת הודעת ניסיון</button></div></form></section>
-  <section><h2 data-ic="user">דבר החזאי</h2><p class="lead">מופיע בראש דף הבית.</p>
-    <form class="form" id="message"><label><span data-ic="tag">כותרת</span><input id="mTitle" maxlength="80" required></label><label><span data-ic="pencil">טקסט</span><textarea id="mText" rows="3" maxlength="600" required></textarea></label>
-    <label><span data-ic="clock">כמה זמן להציג</span><select id="mHours"><option value="12">12 שעות</option><option value="24" selected>יממה</option><option value="72">שלושה ימים</option><option value="168">שבוע</option></select></label>
-    <div class="row"><button class="btn" type="submit" data-ic="send">פרסום</button><button type="button" id="mClear" data-ic="trash">הסרה מהאתר</button></div></form></section>
-  <section><h2 data-ic="news">חדשות</h2>
-    <form class="form" id="newsForm"><label><span data-ic="tag">כותרת</span><input id="nTitle" maxlength="120" required></label><label><span data-ic="pencil">תוכן, לא חובה</span><textarea id="nBody" rows="3" maxlength="3000"></textarea></label>
-    <label class="check"><input type="checkbox" id="nPop" checked><span data-ic="news">להקפיץ באתר מדי פעם, במשך שלושה ימים</span></label><button class="btn" type="submit" data-ic="send">פרסום חדשה</button></form><ul class="list" id="newsList"></ul></section>
-  <section><h2 data-ic="camera">תמונות</h2>
-    <form class="form" id="photoForm"><label><span data-ic="camera">תמונה</span><input type="file" id="pFile" accept="image/*" required></label><label><span data-ic="pencil">כיתוב</span><input id="pCaption" maxlength="120" required></label><button class="btn" type="submit" data-ic="upload">העלאה</button></form><div class="photos all" id="photoList"></div></section>
-  <section><h2 data-ic="chat">הודעות שפורסמו בפורום</h2><ul class="list" id="approved"></ul></section>
   <button type="button" id="logout" data-ic="exit">יציאה</button>
 </div>
 </main>
+<script src="/shrink.js"></script>
 <script src="/admin.js"></script>
 </body>
 </html>

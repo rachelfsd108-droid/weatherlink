@@ -65,7 +65,7 @@ function renderHero({ current: c, hourly, message }) {
   if (message) {
     fill('headline', now, message.title);
     fill('say', 'chat', message.text);
-    fill('by', 'user', `החזאי, ${ago(message.at)}`);
+    fill('by', 'clock', ago(message.at));
   } else {
     const breeze = wind >= 50 ? ', רוח חזקה' : wind >= 25 ? ', רוח ערה' : '';
     fill('headline', now, c || hourly.length ? (raining && c.rainRateMmH >= 4 ? 'גשם חזק' : sky === 'sun' && !day ? 'שמיים בהירים' : SKIES[sky]) + breeze : 'אין נתונים כרגע');
@@ -265,6 +265,7 @@ async function load() {
   renderMeasured(data.current, data.sun);
   renderNews(data.news);
   renderCommunity(data);
+  extras(data);
   loadCharts(data.current?.measuredAt);
   // Sections appear only now, so a link from another page scrolls here.
   if (!arrived && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();

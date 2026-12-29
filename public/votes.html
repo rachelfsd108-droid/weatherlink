@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>תחזיות אהובות</title>
+<meta name="description" content="התחזיות שהגולשים אהבו, וסקר העונות">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/img/logo.svg">
+<link rel="apple-touch-icon" href="/img/icon-192.png">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="preload" href="/fonts/fredoka-hebrew-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/features.css">
+</head>
+<body>
+<div class="head"><div class="wrap"><header id="header"></header></div></div>
+<script src="/icons.js"></script>
+<script src="/icons-more.js"></script>
+<script src="/base.js"></script>
+<main class="wrap">
+<h1 data-ic="heart">תחזיות אהובות</h1>
+<p class="lead">מצביעים על כל יום בדף הבית, וכאן רואים מה קיבל הכי הרבה.</p>
+<div class="ranges" role="group" aria-label="סדר"><button type="button" data-sort="up" data-ic="up" aria-pressed="true">הכי אהובות</button><button type="button" data-sort="down" data-ic="down" aria-pressed="false">הכי פחות</button><button type="button" data-sort="day" data-ic="clock" aria-pressed="false">החדשות ביותר</button></div>
+<ul class="list card" id="list"></ul>
+<section id="poll-box"><h2 data-ic="part">מה העונה הכי טובה?</h2><div class="poll" id="poll"></div></section>
+<p id="status" role="status"></p>
+</main>
+<script src="/votes.js"></script>
+</body>
+</html>

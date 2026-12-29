@@ -151,7 +151,7 @@ test('forum posts stay hidden until approved', async () => {
   const { call, login } = site();
   const post = { name: 'א', title: 'גשם', body: 'יורד' };
   assert.equal((await call('/api/post', { body: post })).status, 200);
-  assert.equal((await call('/api/forum')).data.length, 0);
+  assert.equal((await call('/api/forum')).data.threads.length, 0);
   assert.equal((await call('/api/thread?id=1')).status, 404);
   assert.equal((await call('/api/post', { body: { ...post, parent: 1 } })).status, 404);
   const cookie = await login();
@@ -161,7 +161,7 @@ test('forum posts stay hidden until approved', async () => {
   assert.equal((await call('/api/thread?id=1')).data.replies.length, 0);
   await call('/api/admin/post-approve', { body: { id: 2 }, cookie });
   assert.equal((await call('/api/thread?id=1')).data.replies.length, 1);
-  assert.equal((await call('/api/forum')).data[0].replies, 1);
+  assert.equal((await call('/api/forum')).data.threads[0].replies, 1);
   for (let i = 0; i < 4; i++) await call('/api/post', { body: post });
   assert.equal((await call('/api/post', { body: post })).status, 429);
 });
@@ -215,4 +215,72 @@ test('reminders: once per channel, a failed one is retried, and a filled day is 
   assert.equal((await call('/api/admin/reminders', { body: { on: false, deadline: '19:00', hoursBefore: 2 }, cookie })).status, 200);
   await remind(env, Date.parse('2026-12-30T15:00:00Z'));
   assert.equal(calls.length, 3);
+});
+
+test('votes: one per visitor and day, and only for days that are still ahead', async () => {
+  const { env, call } = site();
+  await collect(env, NOW);
+  const day = dayOf(NOW);
+  const vote = (body, ip) => call('/api/vote', { body, ip });
+  await vote({ kind: 'day', k: day, v: 1 });
+  assert.deepEqual((await vote({ kind: 'day', k: day, v: -1 })).data, { up: 0, down: 1 });
+  assert.deepEqual((await vote({ kind: 'day', k: day, v: 1 }, '2.2.2.2')).data, { up: 1, down: 1 });
+  assert.deepEqual((await call('/api/home')).data.ahead[0].votes, { up: 1, down: 1 });
+  for (const bad of [{ kind: 'day', k: '2026-01-01', v: 1 }, { kind: 'day', k: day, v: 50 }, { kind: 'x', k: day, v: 1 }, { kind: 'season', k: 'x', v: 1 }]) assert.equal((await vote(bad)).status, 400);
+  await vote({ kind: 'season', k: 'winter', v: 1 });
+  await vote({ kind: 'season', k: 'summer', v: 1 });
+  assert.deepEqual((await call('/api/votes')).data.season, { summer: 1 });
+});
+
+test('visitor photos and messages wait for the manager', async () => {
+  const { call, login } = site();
+  const data = Buffer.from([0xff, 0xd8, 0xff, 1]).toString('base64');
+  assert.equal((await call('/api/photo', { body: { name: 'דן', caption: 'ענן', data: 'PHN2Zz4=' } })).status, 400);
+  assert.equal((await call('/api/photo', { body: { name: 'דן', caption: 'ענן', data } })).status, 200);
+  assert.equal((await call('/api/photos')).data.length, 0);
+  assert.equal((await call('/api/admin/guest-photo?id=1')).status, 401);
+  const cookie = await login();
+  assert.equal((await call('/api/admin/guest-photo?id=1', { cookie })).res.headers.get('content-type'), 'image/jpeg');
+  await call('/api/admin/guest-photo-approve', { body: { id: 1 }, cookie });
+  assert.equal((await call('/api/photos')).data[0].caption, 'ענן (צילום: דן)');
+  for (let i = 0; i < 3; i++) assert.equal((await call('/api/contact', { body: { name: 'דן', body: 'שלום' } })).status, 200);
+  assert.equal((await call('/api/contact', { body: { name: 'דן', body: 'שלום' } })).status, 429);
+  assert.equal((await call('/api/admin/state', { cookie })).data.contacts.length, 3);
+});
+
+test('climate: season totals, records and the long-term average so far', async () => {
+  const { env, call } = site();
+  await collect(env, NOW);
+  const { data } = await call('/api/climate');
+  assert.equal(data.seasons[0].start, '2026-09-01');
+  assert.equal(data.seasons[0].rainMm, 4);
+  assert.equal(data.records.hot.v, 10);
+  assert.ok(data.soFar.rainMm > 160 && data.soFar.rainMm < 172, data.soFar.rainMm);
+  assert.equal(Math.round(data.normals.reduce((a, n) => a + n.rainMm, 0)), 526);
+  assert.equal(data.yearly.tempC.length, 76);
+  assert.equal((await call('/api/cities')).data.cities.length, 0);
+});
+
+test('forum: old discussions are paged, searchable, open to replies, and deletable', async () => {
+  const { env, call, login } = site();
+  const cookie = await login();
+  await call('/api/me');
+  const add = (parent, title, body, t) => env.db.prepare('INSERT INTO posts (parent, name, title, body, ok, who, t) VALUES (?, ?, ?, ?, 1, ?, ?)').bind(parent, 'דן', title, body, 'w', t).run();
+  for (let i = 1; i <= 25; i++) await add(null, `דיון ${i}`, i === 1 ? '100% שלג' : 'גשם', NOW - (26 - i) * 86_400_000);
+  const list = async (q) => (await call(`/api/forum?${q}`)).data;
+  const first = await list(''), second = await list('page=1');
+  assert.deepEqual([first.threads.length, first.more, second.threads.length, second.more], [20, true, 5, false]);
+  assert.equal(first.threads[0].title, 'דיון 25');
+  assert.deepEqual((await list(`q=${encodeURIComponent('100%')}`)).threads.map((t) => t.title), ['דיון 1']);
+  assert.equal((await list(`q=${encodeURIComponent('_')}`)).threads.length, 0);
+  // An approved reply brings an old discussion back to the top.
+  assert.equal((await call('/api/post', { body: { name: 'רות', body: 'גם אצלי', parent: 1 } })).status, 200);
+  assert.equal((await list('')).threads[0].title, 'דיון 25');
+  await call('/api/admin/post-approve', { body: { id: 26 }, cookie });
+  assert.equal((await list('')).threads[0].title, 'דיון 1');
+  assert.equal((await call('/api/admin/posts')).status, 401);
+  assert.equal((await call(`/api/admin/posts?q=${encodeURIComponent('גם אצלי')}`, { cookie })).data.posts[0].id, 26);
+  assert.equal((await call('/api/admin/post-delete', { body: { id: 26 } })).status, 401);
+  await call('/api/admin/post-delete', { body: { id: 26 }, cookie });
+  assert.equal((await call('/api/thread?id=1')).data.replies.length, 0);
 });
