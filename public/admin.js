@@ -31,7 +31,8 @@ function dayRow({ day, own, model }, i) {
   const number = (key) => el('input', null, { type: 'number', min: -20, max: 55, step: 1, 'data-k': key, value: own ? own[key] : '', placeholder: model ? Math.round(model[key]) : '' });
   const select = el('select', null, { 'data-k': 'icon' }, ...Object.entries(SKIES).map(([k, name]) => el('option', name, { value: k })));
   select.value = own?.icon ?? skyOf(model?.code);
-  return el('div', null, { class: 'editDay', 'data-i': i }, el('b', `${i ? weekday(day) : 'היום'} ${shortDate(noon(day))}`),
+  const source = own ? withIcon('small', 'user', 'החזאי') : withIcon('small', 'computer', model ? 'ממוחשב' : 'אין תחזית');
+  return el('div', null, { class: 'editDay', 'data-i': i }, el('b', `${i ? weekday(day) : 'היום'} ${shortDate(noon(day))}`, {}, source),
     field('sun', 'יום', number('maxC')), field('moon', 'לילה', number('minC')), field('part', 'שמיים', select), field('pencil', 'תיאור קצר', el('input', null, { maxlength: 80, 'data-k': 'text', value: own?.text ?? '' })));
 }
 function postRow(p, pending) {
@@ -40,6 +41,17 @@ function postRow(p, pending) {
   actions.append(deleteButton(() => act('post-delete', { id: p.id }, 'ההודעה נמחקה.')));
   return el('li', null, {}, el('b', p.parent ? `תגובה ל: ${p.thread ?? 'דיון שנמחק'}` : p.title), el('small', `${p.name}, ${ago(p.t)}`), el('p', p.body), actions);
 }
+// Only here does the site tell the written forecast from the computed one.
+function renderCompare(rows) {
+  const said = rows.filter((d) => d.saidMax !== null);
+  // Only full days are fair to compare.
+  const judged = said.filter((d) => d.maxC !== null && d.n >= 48);
+  const miss = judged.reduce((sum, d) => sum + Math.abs(d.saidMax - d.maxC), 0) / judged.length;
+  $('miss').textContent = `30 הימים האחרונים. ${judged.length ? `סטייה ממוצעת של ${num(miss)} מעלות בחום היום.` : 'עוד אין ימים להשוואה.'}`;
+  const head = el('tr', null, {}, ...[['calendar', 'יום'], ['user', 'החזאי אמר'], ['temp', 'נמדד'], ['now', 'תיאור']].map(([ic, h]) => withIcon('th', ic, h, { scope: 'col' })));
+  $('compare').replaceChildren(...(said.length ? [head] : []), ...said.map((d) => el('tr', null, {}, el('th', `${weekday(d.day)} ${shortDate(noon(d.day))}`, { scope: 'row' }),
+    el('td', range(d.saidMax, d.saidMin)), el('td', range(d.maxC, d.minC)), withIcon('td', d.saidIcon, d.saidText || SKIES[d.saidIcon]))));
+}
 const none = (text) => el('li', text);
 
 async function load() {
@@ -47,6 +59,7 @@ async function load() {
   $('login').hidden = true;
   $('panel').hidden = false;
   days = s.days;
+  renderCompare(s.compare);
   // Keep a forecast that is being typed.
   if (!$('editDays').contains(document.activeElement) && !$('forecast').dataset.dirty) $('editDays').replaceChildren(...days.map(dayRow));
   if (!$('reminders').contains(document.activeElement) && !$('reminders').dataset.dirty) {

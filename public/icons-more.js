@@ -2,7 +2,6 @@
 (() => {
   const Y = 'fill="#fcc21f" stroke="none"';
   const more = {
-    menu: '<path d="M8 14h32M8 24h32M8 34h32"/>',
     radar: `<path ${Y} d="M24 24L38 12a19 19 0 0 1 5 12z"/><circle cx="24" cy="24" r="18"/><circle cx="24" cy="24" r="9"/><path d="M24 24L37 12"/>`,
     globe: `<circle ${Y} cx="24" cy="24" r="8"/><circle cx="24" cy="24" r="18"/><path d="M6 24h36M24 6c-14 12-14 24 0 36M24 6c14 12 14 24 0 36"/>`,
     trophy: `<path ${Y} d="M16 8h16v12a8 8 0 0 1-16 0z"/><path d="M14 7h20v13a10 10 0 0 1-20 0zM14 11H7c0 8 3 11 8 11M34 11h7c0 8-3 11-8 11M24 30v8M15 41h18"/>`,

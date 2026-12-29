@@ -40,6 +40,6 @@ $('play').addEventListener('click', () => {
 loadRadar();
 setInterval(() => { if (!document.hidden && !timer) loadRadar(); }, 10 * 60_000);
 
-const picture = new URLSearchParams({ service: 'WMS', version: '1.1.1', request: 'GetMap', layers: 'msg_fes:rgb_naturalenhncd', styles: '', bbox: '24,26,42,38', width: 900, height: 600, srs: 'EPSG:4326', format: 'image/jpeg' });
+const picture = new URLSearchParams({ service: 'WMS', version: '1.1.1', request: 'GetMap', layers: 'mtg_fd:ir105_hrfi', styles: '', bbox: '24,26,42,38', width: 900, height: 600, srs: 'EPSG:4326', format: 'image/jpeg' });
 $('satellite').addEventListener('error', () => { $('satellite').closest('section').hidden = true; });
 $('satellite').src = `https://view.eumetsat.int/geoserver/wms?${picture}`;

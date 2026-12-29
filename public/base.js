@@ -1,5 +1,11 @@
 // Shared by every page: helpers, header, footer and the news pop-up.
 const SITE = { name: 'ביתר WEATHER', slogan: 'לא צריך לנחש מה קורה בחוץ', about: 'ביתר WEATHER מביאה את השמיים אליכם, עם נתוני אמת מכל רגע ומכל שינוי במזג האוויר' };
+// Extra pages, in groups, behind the menu button: [['תחזית', [['/radar', 'מכ"ם גשם', 'rain']]]]. With no groups there is no button.
+const MENU = [
+  ['מה קורה', [['/radar', 'מכ"ם ולוויין', 'radar'], ['/cities', 'הארץ והעולם', 'globe'], ['/rain', 'גשם', 'rain']]],
+  ['מה היה', [['/climate', 'ממוצעים ושיאים', 'trophy'], ['/votes', 'תחזיות אהובות', 'heart']]],
+  ['האתר', [['/tips', 'טיפים ומיתוסים', 'question'], ['/about', 'אודות', 'info'], ['/contact', 'צרו קשר', 'mail']]],
+];
 const HOUR = 3_600_000;
 const TZ = 'Asia/Jerusalem';
 const $ = (id) => document.getElementById(id);
@@ -101,15 +107,15 @@ function clothing(f) {
 (function shell() {
   const pages = [['/', 'עכשיו', 'now'], ['/archive', 'ארכיון', 'calendar'], ['/photos', 'תמונות', 'camera'], ['/forum', 'פורום', 'chat']];
   const here = location.pathname.replace(/\.html$/, '');
-  const nav = el('nav', null, { 'aria-label': 'ראשי' }, ...pages.map(([href, name, ic]) => withIcon('a', ic, name, here === href ? { href, 'aria-current': 'page' } : { href })));
-  // Everything else sits in one menu, by group.
-  const groups = [['מה קורה', [['/radar', 'מכ"ם ולוויין', 'radar'], ['/cities', 'הארץ והעולם', 'globe'], ['/rain', 'גשם', 'drop']]], ['מה היה', [['/climate', 'ממוצעים ושיאים', 'trophy'], ['/votes', 'תחזיות אהובות', 'heart']]],
-    ['האתר', [['/tips', 'טיפים ומיתוסים', 'question'], ['/about', 'אודות', 'info'], ['/contact', 'צרו קשר', 'mail']]]];
-  const menu = el('details', null, { class: 'menu' }, withIcon('summary', 'menu', 'עוד'), el('div', null, {}, ...groups.map(([title, links]) => el('section', null, { style: 'margin:0' }, el('b', title),
-    ...links.map(([href, name, ic]) => withIcon('a', ic, name, here === href ? { href, 'aria-current': 'page' } : { href }))))));
-  addEventListener('click', (e) => { if (!menu.contains(e.target)) menu.open = false; });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) { menu.open = false; menu.firstChild.focus(); } });
-  nav.append(menu);
+  const link = ([href, name, ic]) => withIcon('a', ic, name, here === href ? { href, 'aria-current': 'page' } : { href });
+  const nav = el('nav', null, { 'aria-label': 'ראשי' }, ...pages.map(link));
+  if (MENU.length) {
+    const more = el('details', null, { class: 'menu' }, withIcon('summary', 'menu', 'עוד'),
+      el('div', null, {}, ...MENU.map(([title, links]) => el('section', null, {}, el('b', title), ...links.map(link)))));
+    addEventListener('click', (e) => { if (!more.contains(e.target)) more.open = false; });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape') more.open = false; });
+    nav.append(more);
+  }
   const brand = el('a', null, { class: 'brand', href: '/' }, icon('logo'), el('span', null, {}, el('b', SITE.name), el('small', SITE.slogan)));
   $('header').append(brand, nav);
   document.title = document.title ? `${document.title} | ${SITE.name}` : SITE.name;

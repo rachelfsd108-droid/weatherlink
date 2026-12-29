@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title></title>
-<meta name="description" content="מזג האוויר בביתר עילית: מדידות חיות מהתחנה, תחזית החזאי, ארכיון, תמונות ופורום">
+<meta name="description" content="מזג האוויר בביתר עילית: מדידות חיות מהתחנה, תחזית, ארכיון, תמונות ופורום">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="/img/logo.svg">
-<link rel="apple-touch-icon" href="/img/icon-192.png">
+<link rel="apple-touch-icon" href="/img/icon-mask.png">
 <link rel="manifest" href="/app.webmanifest">
 <link rel="preload" href="/fonts/fredoka-hebrew-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
@@ -47,20 +47,20 @@
 <div id="firstSlot" hidden></div>
 <section id="mattersSection" hidden><h2 data-ic="now">מה חשוב עכשיו</h2><ul class="matters card" id="matters"></ul></section>
 <section id="timesSection" hidden><h2 data-ic="ok">זמן טוב ל…</h2><div class="times"><div class="card"><h3>עכשיו זה זמן טוב</h3><ul id="good"></ul></div><div class="card"><h3>עדיף לחכות</h3><ul id="bad"></ul></div></div></section>
+<section id="optionsSection" hidden><h2 data-ic="menu">מה תרצו לראות?</h2><div class="options" id="options"></div></section>
 <section id="adviceSection" hidden><h2 data-ic="bulb">מה מתאים היום</h2><dl class="tiles" id="advice"></dl></section>
 <div class="side">
 <div>
 <section id="hourlySection" hidden>
   <h2 data-ic="clock">השעות הקרובות</h2>
   <div class="ranges" id="tabs" role="group" aria-label="מה להציג"></div>
-  <p class="lead">תחזית ממוחשבת. האחוזים הם הסיכוי לגשם.</p>
   <div class="scroll" tabindex="0" role="region" aria-label="שעות, אפשר לגלול לצדדים"><ol class="hourly" id="hourly"></ol></div>
 </section>
 <section id="daysSection" hidden>
   <h2 data-ic="calendar">הימים הקרובים</h2>
   <ol class="days" id="days"></ol>
   <details id="pastBox"><summary>מה היה בימים שעברו</summary><ol class="days" id="past"></ol></details>
-  <p class="credit" id="credit" hidden>יום שמסומן "ממוחשב" הוא תחזית של <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a>, ולא של החזאי.</p>
+  <p class="credit">התחזית נעזרת בנתוני <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a>.</p>
   <a class="btn" data-ic="calendar" href="/archive">לארכיון המלא</a>
 </section>
 </div>

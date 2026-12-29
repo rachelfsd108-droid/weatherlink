@@ -1,11 +1,4 @@
 /* Newer sections and pages. Colors and shapes come from style.css. */
-.menu { position: relative; }
-.menu > summary { list-style: none; display: flex; align-items: center; gap: .4em; padding: 8px 16px; min-height: 44px; border-radius: 999px; }
-.menu > summary::-webkit-details-marker { display: none; }
-.menu > summary:hover, .menu[open] > summary { background: var(--pale); }
-.menu > div { position: absolute; inset-inline-end: 0; top: calc(100% + 8px); z-index: 30; width: min(560px, calc(100vw - 36px)); display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; background: #fff; border: 2px solid var(--line); border-radius: var(--round); padding: 16px; box-shadow: 0 12px 36px #0b2f6630; }
-.menu b { display: block; color: var(--muted); font-size: 16px; padding: 6px 12px 2px; }
-.menu > div a { flex-direction: row; justify-content: start; gap: .5em; padding: 6px 12px; font-size: 18px; }
 .wear { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 14px; }
 .wear > .ic { width: 58px; height: 58px; } .wear b { font-size: 20px; }
 .votes { display: flex; gap: 6px; }
@@ -42,7 +35,5 @@
 main h3 { font: 600 22px/1.25 Fredoka, Assistant, sans-serif; }
 .tableScroll { overflow-x: auto; margin-top: 16px; }
 @media (max-width: 800px) {
-  .menu { flex: 1; } .menu > summary { flex-direction: column; gap: 0; padding: 6px 4px; font-size: 16px; border-radius: 16px; }
-  .menu > div { width: calc(100vw - 36px); } .menu > div .ic { width: 24px; height: 24px; } .menu > div a { font-size: 17px; padding: 6px; }
   .times { grid-template-columns: minmax(0, 1fr); }
 }
