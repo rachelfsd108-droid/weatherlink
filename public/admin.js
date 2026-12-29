@@ -57,6 +57,7 @@ const none = (text) => el('li', text);
 async function load() {
   const s = await api('/api/admin/state');
   $('login').hidden = true;
+  try { localStorage.setItem('manager', '1'); } catch { /* storage is off */ }
   $('panel').hidden = false;
   days = s.days;
   renderCompare(s.compare);
@@ -90,7 +91,7 @@ $('login').addEventListener('submit', async (e) => {
     await load();
   } catch (err) { say(err.message); }
 });
-$('logout').addEventListener('click', async () => { await api('/api/logout', {}).catch(() => {}); location.reload(); });
+$('logout').addEventListener('click', async () => { await api('/api/logout', {}).catch(() => {}); try { localStorage.removeItem('manager'); } catch { /* storage is off */ } location.reload(); });
 
 $('forecast').addEventListener('input', () => { $('forecast').dataset.dirty = '1'; });
 $('forecast').addEventListener('submit', async (e) => {
