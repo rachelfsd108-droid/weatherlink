@@ -1,6 +1,6 @@
 // Icons for the menu, clothing, activities and the newer pages, in the style of icons.js.
 (() => {
-  const Y = 'fill="#fcc21f" stroke="none"';
+  const Y = 'fill="var(--tint)" stroke="none"';
   const more = {
     radar: `<path ${Y} d="M24 24L38 12a19 19 0 0 1 5 12z"/><circle cx="24" cy="24" r="18"/><circle cx="24" cy="24" r="9"/><path d="M24 24L37 12"/>`,
     globe: `<circle ${Y} cx="24" cy="24" r="8"/><circle cx="24" cy="24" r="18"/><path d="M6 24h36M24 6c-14 12-14 24 0 36M24 6c14 12 14 24 0 36"/>`,
@@ -39,6 +39,6 @@
     layout: `<path ${Y} d="M8 8h32v10H8z"/><rect x="7" y="7" width="34" height="34" rx="4"/><path d="M7 18h34M22 18v23"/>`,
   };
   const sheet = `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">${Object.entries(more).map(([id, d]) =>
-    `<symbol id="i-${id}" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">${d}</g></symbol>`).join('')}</svg>`;
+    `<symbol id="i-${id}" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}</g></symbol>`).join('')}</svg>`;
   document.body.prepend(document.importNode(new DOMParser().parseFromString(sheet, 'image/svg+xml').documentElement, true));
 })();

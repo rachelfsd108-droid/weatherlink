@@ -9,41 +9,34 @@
 <link rel="icon" href="/img/logo.svg">
 <link rel="apple-touch-icon" href="/img/icon-mask.png">
 <link rel="manifest" href="/app.webmanifest">
-<link rel="preload" href="/fonts/fredoka-hebrew-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/plex-hebrew-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/features.css">
 </head>
 <body>
 <div class="alert" id="alert" role="status" hidden><div class="wrap" data-ic="info"><span id="alertText"></span></div></div>
 <div class="head"><div class="wrap"><header id="header"></header></div></div>
-<div class="sky" id="sky" data-sky="grey" data-clouds="1">
+<div class="wrap top">
+<div class="ticker" id="ticker" hidden><b data-ic="news">חדשות</b><span id="tick"></span></div>
+<div class="sky" id="sky">
   <div class="drops" id="drops" hidden></div>
-  <div class="wrap">
-    <div class="ticker" id="ticker" hidden><b data-ic="news">חדשות</b><span id="tick"></span></div>
-    <div class="now">
-      <div class="words"><h1 id="headline">מזג האוויר בביתר עילית</h1><p class="say" id="say"></p><p class="by" id="by"></p><div class="wear" id="wear" hidden></div><p class="meta" data-ic="temp"><span id="meta">טוען נתונים…</span></p><a class="station" id="stationLink" rel="noopener" data-ic="station">הנתונים ע"פ התחנה בביתר עילית</a></div>
-      <svg class="dial" id="dial" viewBox="14 14 452 222" role="img" aria-label="טמפרטורה">
-        <defs><linearGradient id="d-arc" x1="0" x2="1"><stop offset="0" stop-color="#0b3a82"/><stop offset=".5" stop-color="#1187dc"/><stop offset="1" stop-color="#5fd0ff"/></linearGradient><radialGradient id="d-sun" cx=".5" cy="1" r="1"><stop offset="0" stop-color="#ffe873"/><stop offset="1" stop-color="#fcb81f"/></radialGradient></defs>
-        <path d="M35 236a205 205 0 0 1 410 0" fill="none" stroke="url(#d-arc)" stroke-width="13"/>
-        <path class="ticks" d="M65.0 179.1L55.5 176.1M91.1 127.8L83.1 122.0M131.8 87.1L126.0 79.1M183.1 61.0L180.1 51.5M240.0 52.0L240.0 42.0M296.9 61.0L299.9 51.5M348.2 87.1L354.0 79.1M388.9 127.8L396.9 122.0M415.0 179.1L424.5 176.1"/><g class="nums"><text x="79.3" y="188.8">0</text><text x="140.7" y="104.3">10</text><text x="240.0" y="72.0">20</text><text x="339.3" y="104.3">30</text><text x="400.7" y="188.8">40</text></g>
-        <path class="rays" d="M122.3 227.8L91.8 212.5L125.5 207.5zM130.6 191.8L106.3 167.9L139.9 173.5zM149.6 160.2L133.9 129.9L164.2 145.6zM177.5 135.9L171.9 102.3L195.8 126.6zM211.5 121.5L216.5 87.8L231.8 118.3zM248.2 118.3L263.5 87.8L268.5 121.5zM284.2 126.6L308.1 102.3L302.5 135.9zM315.8 145.6L346.1 129.9L330.4 160.2zM340.1 173.5L373.7 167.9L349.4 191.8zM354.5 207.5L388.2 212.5L357.7 227.8z"/><path class="disc" d="M130 236a110 110 0 0 1 220 0z"/>
-        <g class="stars"><path d="M118 118v14M111 125h14M282 78v12M276 84h12M168 78v8M164 82h8"/></g>
-        <path class="cloud" d="M334 236a25 25 0 0 1 4-50 38 38 0 0 1 72-10 31 31 0 0 1 12 60z"/>
-        <g id="needle"><path d="M240 20V54"/></g>
-        <text class="temp" id="temp" x="226" y="214">–</text>
-      </svg>
+  <div class="now">
+    <div>
+      <p class="when"><span id="when">עכשיו בביתר עילית</span><button type="button" id="backNow" data-ic="undo" hidden>חזרה לעכשיו</button></p>
+      <div class="reading"><span id="skyIcon"></span><b class="temp" id="temp">–</b><p><b id="skyWords"></b><span id="meta">טוען נתונים…</span></p></div>
+      <a class="station" id="stationLink" rel="noopener" data-ic="station">הנתונים ע"פ התחנה בביתר עילית</a>
     </div>
+    <div class="note"><h1 id="headline">מזג האוויר בביתר עילית</h1><p class="say" id="say"></p><p class="by" id="by"></p><div class="wear" id="wear" hidden></div></div>
   </div>
+  <div class="stats" id="stats"></div>
+  <div class="ribbon" id="ribbon" hidden><p data-ic="clock">24 השעות הקרובות. גוררים על הקו כדי לראות כל שעה.</p><div id="curve"></div><input type="range" id="hourPick" min="0" value="0" aria-label="שעה בתחזית"></div>
 </div>
-<div class="water">
-  <svg class="waves" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path fill="#1187dc" d="M0 0H1200V22C1050 58 900 0 720 22S420 52 280 26 90 14 0 34z"/><path fill="#5fd0ff" d="M0 0H1200V8C1040 34 880-4 700 10S400 32 260 12 80 6 0 16z"/></svg>
-  <div class="wrap"><p class="slogan"><b>לא צריך לנחש מה קורה בחוץ</b> ביתר WEATHER מביאה את השמיים אליכם, עם נתוני אמת מכל רגע ומכל שינוי במזג האוויר</p><div class="stats" id="stats"></div></div>
-  <svg class="shore" viewBox="0 0 1200 50" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30C160 0 320 50 520 28S880 4 1200 34V51H0z"/></svg>
+<p class="slogan"><b>לא צריך לנחש מה קורה בחוץ</b> – ביתר WEATHER מביאה את השמיים אליכם, עם נתוני אמת מכל רגע ומכל שינוי במזג האוויר</p>
 </div>
 <script src="/icons.js"></script>
 <script src="/icons-more.js"></script>
 <script src="/base.js"></script>
-<main class="wrap">
+<main class="wrap board">
 <div id="firstSlot" hidden></div>
 <section id="mattersSection" hidden><h2 data-ic="now">מה חשוב עכשיו</h2><ul class="matters card" id="matters"></ul></section>
 <section id="timesSection" hidden><h2 data-ic="ok">זמן טוב ל…</h2><div class="times"><div class="card"><h3 data-ic="up">עכשיו זה זמן טוב</h3><ul id="good"></ul></div><div class="card"><h3 data-ic="down">עדיף לחכות</h3><ul id="bad"></ul></div></div></section>
