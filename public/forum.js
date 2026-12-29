@@ -4,7 +4,7 @@ const post = (p) => el('div', null, { class: 'post' }, withIcon('b', 'user', p.n
 async function load() {
   if (!id) {
     const threads = await api('/api/forum');
-    $('threads').replaceChildren(...(threads.length ? threads.map((t) => el('li', null, {}, icon('chat'), el('a', t.title, { href: `/forum?id=${t.id}` }), el('small', `${t.name}, ${t.replies} תגובות, ${ago(t.t)}`))) : [el('li', 'עוד אין דיונים. אפשר לפתוח את הראשון.')]));
+    $('threads').replaceChildren(...(threads.length ? threads.map((t) => el('li', null, {}, icon('chat'), el('a', t.title, { href: `/forum?id=${t.id}` }), withIcon('small', 'user', `${t.name}, ${t.replies} תגובות, ${ago(t.t)}`))) : [withIcon('li', 'chat', 'עוד אין דיונים. אפשר לפתוח את הראשון.', { class: 'empty' })]));
     return;
   }
   $('list').hidden = true;

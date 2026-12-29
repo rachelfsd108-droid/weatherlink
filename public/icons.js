@@ -58,6 +58,7 @@ const ICON_SHEET = `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"
 <symbol id="i-lock" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"><circle fill="#fcc21f" stroke="none" cx="24" cy="30" r="4"/><rect x="9" y="20" width="30" height="22" rx="5"/><path d="M15 20v-5a9 9 0 0 1 18 0v5"/></g></symbol>
 <symbol id="i-exit" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"><path d="M28 8H9v32h19M20 24h22M34 16l8 8-8 8"/></g></symbol>
 <symbol id="i-info" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"><circle fill="#fcc21f" stroke="none" cx="24" cy="15" r="3"/><circle cx="24" cy="24" r="18"/><path d="M24 23v11"/></g></symbol>
+<symbol id="i-umbrella" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"><path fill="#fcc21f" d="M6 25a18 18 0 0 1 36 0c-4-4-8-4-12 0-4-4-8-4-12 0-4-4-8-4-12 0z"/><path d="M24 23v14a5 5 0 0 1-10 0M24 7V4"/></g></symbol>
 <symbol id="i-menu" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3.200" stroke-linecap="round"><path d="M8 14h32M8 24h32M8 34h32"/></g></symbol>
 </svg>`;
 document.body.prepend(document.importNode(new DOMParser().parseFromString(ICON_SHEET, 'image/svg+xml').documentElement, true));

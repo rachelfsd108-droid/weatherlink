@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<div class="alert" id="alert" role="status" hidden><div class="wrap" id="alertText"></div></div>
+<div class="alert" id="alert" role="status" hidden><div class="wrap" data-ic="info"><span id="alertText"></span></div></div>
 <div class="head"><div class="wrap"><header id="header"></header></div></div>
 <div class="sky" id="sky" data-sky="grey" data-clouds="1">
   <div class="drops" id="drops" hidden></div>
@@ -54,7 +54,7 @@
 <section id="daysSection" hidden>
   <h2 data-ic="calendar">הימים הקרובים<a class="source" href="https://open-meteo.com/" rel="noopener" title="Weather data by Open-Meteo.com" aria-label="Weather data by Open-Meteo.com"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg></a></h2>
   <ol class="days" id="days"></ol>
-  <details id="pastBox"><summary>מה היה בימים שעברו</summary><ol class="days" id="past"></ol></details>
+  <details id="pastBox"><summary data-ic="calendar">מה היה בימים שעברו</summary><ol class="days" id="past"></ol></details>
   <a class="btn" data-ic="calendar" href="/archive">לארכיון המלא</a>
 </section>
 </div>
