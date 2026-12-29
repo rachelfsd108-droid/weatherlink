@@ -105,24 +105,25 @@ function showMoment() {
 // The next hours as one line, from now on the right. Bars below it are the chance of rain.
 let spots = [];
 function drawCurve() {
-  const rows = hero.hourly.slice(0, HERO_HOURS), W = $('curve').clientWidth, H = 132, P = 22;
+  const rows = hero.hourly.slice(0, HERO_HOURS), W = $('curve').clientWidth, H = 142, P = 22;
   if (rows.length < 3 || !W) return;
   const temps = rows.map((h) => h.temperatureC), lo = Math.min(...temps), hi = Math.max(...temps);
-  const y = (v) => 30 + (1 - (v - lo) / Math.max(hi - lo, 1)) * 46;
+  const y = (v) => 40 + (1 - (v - lo) / Math.max(hi - lo, 1)) * 46;
   spots = rows.map((h, i) => W - P - (i * (W - 2 * P)) / (rows.length - 1));
   const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, 'aria-hidden': 'true' });
   const line = rows.map((h, i) => {
     if (!i) return `M${spots[0]} ${y(temps[0])}`;
-    const mid = (spots[i] + spots[i - 1]) / 2;
-    return `C${mid} ${y(temps[i - 1])} ${mid} ${y(temps[i])} ${spots[i]} ${y(temps[i])}`;
+    // Each bend looks at its neighbours, so the line flows without steps.
+    const bend = (k) => (y(temps[Math.min(k + 1, temps.length - 1)]) - y(temps[Math.max(k - 1, 0)])) / 6, third = (spots[i] - spots[i - 1]) / 3;
+    return `C${spots[i - 1] + third} ${y(temps[i - 1]) + bend(i - 1)} ${spots[i] - third} ${y(temps[i]) - bend(i)} ${spots[i]} ${y(temps[i])}`;
   }).join('');
   const step = (W - 2 * P) / (rows.length - 1), every = W < 520 ? 4 : 2;
-  rows.forEach((h, i) => { if (h.rainChance >= 10) root.append(svg('rect', { class: 'chance', x: spots[i] - step * 0.32, width: step * 0.64, y: 110 - h.rainChance * 0.3, height: h.rainChance * 0.3, rx: 2 })); });
-  root.append(svg('path', { class: 'under', d: `${line}L${spots.at(-1)} 110L${spots[0]} 110z` }), svg('path', { class: 'line', d: line }));
-  rows.forEach((h, i) => { if (i % every === 0) root.append(svg('text', { x: spots[i], y: 128 }, i ? time(h.t) : 'עכשיו')); });
+  rows.forEach((h, i) => { if (h.rainChance >= 10) root.append(svg('rect', { class: 'chance', x: spots[i] - step * 0.32, width: step * 0.64, y: 120 - h.rainChance * 0.3, height: h.rainChance * 0.3, rx: 2 })); });
+  root.append(svg('path', { class: 'under', d: `${line}L${spots.at(-1)} 120L${spots[0]} 120z` }), svg('path', { class: 'line', d: line }));
+  rows.forEach((h, i) => { if (i % every === 0) root.append(svg('text', { x: spots[i], y: 138 }, i ? time(h.t) : 'עכשיו')); });
   const at = picked ?? 0;
   for (const i of new Set([temps.indexOf(hi), temps.indexOf(lo)])) if (Math.abs(i - at) > 1) root.append(svg('text', { class: 'peak', x: spots[i], y: y(temps[i]) - 10 }, deg(temps[i])));
-  root.append(svg('path', { class: 'hair', d: `M${spots[at]} 14V110` }), svg('circle', { class: 'dot', cx: spots[at], cy: y(temps[at]), r: 7 }), svg('text', { class: 'peak', x: spots[at], y: 11 }, deg(temps[at])));
+  root.append(svg('path', { class: 'hair', d: `M${spots[at]} 26V120` }), svg('circle', { class: 'dot', cx: spots[at], cy: y(temps[at]), r: 7 }), svg('text', { class: 'peak', x: spots[at], y: 22 }, deg(temps[at])));
   $('curve').replaceChildren(root);
 }
 function pick(i) { if (i === (picked ?? 0)) return; picked = i || null; showMoment(); }

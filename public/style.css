@@ -27,7 +27,7 @@ a { color: inherit; }
 
 /* Interface icons are thin lines in the color of the text around them, with a touch of the sun. */
 .ic { width: 1.35em; height: 1.35em; flex: none; }
-[data-ic]:not(summary), small:has(> .ic), em:has(> .ic), dt, figcaption, label > span, footer span, footer a, nav a, .pop b, .pop button, .post b, .row button { display: flex; align-items: center; gap: .45em; }
+[data-ic]:not(summary), h2:has(> .ic), small:has(> .ic), em:has(> .ic), dt, figcaption, label > span, footer span, footer a, nav a, .pop b, .pop button, .post b, .row button { display: flex; align-items: center; gap: .45em; }
 h1 > .ic, h2 > .ic, h3 > .ic { color: var(--navy); }
 article h1 { display: flex; align-items: center; gap: .45em; }
 .lead[data-ic] { align-items: start; }
@@ -56,7 +56,7 @@ nav a[aria-current] { background: var(--pale); color: var(--navy); font-weight: 
 @media (min-width: 1100px) {
   body { padding-inline-start: var(--side); transition: padding .22s; } .sidebar { transition: width .22s; }
   .head { margin-inline-start: calc(-1 * var(--side)); transition: margin .22s; } header nav, #optionsSection { display: none; }
-  .folded .sidebar nav a, .folded .fold { font-size: 0; justify-content: center; padding-inline: 0; } .folded .sidebar section { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line); } .folded .sidebar section > b { display: none; }
+  .folded .sidebar nav a, .folded .fold { font-size: 0; gap: 0; justify-content: center; padding-inline: 0; } .folded .sidebar section { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line); } .folded .sidebar section > b { display: none; }
   .folded .fold .ic { transform: none; } .folded .fold span { font-size: 0; }
 }
 @media (max-width: 1099px) {
@@ -83,7 +83,7 @@ nav a[aria-current] { background: var(--pale); color: var(--navy); font-weight: 
 .sky button { background: #ffffff1f; border-color: #ffffff59; color: #fff; } .sky button:hover:not(:disabled) { background: #ffffff38; } .sky button[aria-pressed=true] { background: #fff; color: var(--navy); }
 .reading { display: flex; align-items: center; gap: 14px; margin: 2px 0 14px; min-height: 84px; }
 .reading #skyIcon .ic { display: block; width: 64px; height: 64px; }
-.temp { font-size: 68px; font-weight: 300; line-height: 1; letter-spacing: -.03em; direction: ltr; }
+.temp { white-space: nowrap; font-size: 68px; font-weight: 300; line-height: 1; letter-spacing: -.03em; direction: ltr; }
 .reading p { font-size: 14px; } .reading p b { display: block; font-size: 18px; }
 .station { width: fit-content; min-height: 38px; padding: 5px 14px; font-weight: 600; background: #fff; color: var(--navy); border-radius: 10px; text-decoration: none; } .station:hover { background: var(--pale); }
 .note, .stats div { background: #ffffff1c; border: 1px solid #ffffff2e; border-radius: 14px; }
@@ -93,11 +93,11 @@ nav a[aria-current] { background: var(--pale); color: var(--navy); font-weight: 
 .stats div { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 11px; align-items: center; padding: 9px 14px; }
 .stats .ic { width: 24px; height: 24px; grid-row: span 2; } .stats span { font-size: 13px; line-height: 1.3; opacity: .9; } .stats b { font-size: 17px; line-height: 1.3; }
 .stats.flat { margin: 16px 0 20px; } .stats.flat:empty { display: none; } .stats.flat div { background: var(--card); border-color: var(--line); } .stats.flat .ic { color: var(--navy); }
-.ribbon { margin-top: 18px; } .ribbon > p { font-size: 13px; opacity: .9; } #curve { height: 132px; } #curve svg { display: block; overflow: visible; }
+.ribbon { margin-top: 18px; } .ribbon > p { font-size: 13px; opacity: .9; } #curve { height: 142px; } #curve svg { display: block; overflow: visible; }
 #curve text { fill: #fff; font: 400 12px Plex, sans-serif; text-anchor: middle; } #curve .peak { font-weight: 600; font-size: 13px; }
 #curve .line { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; } #curve .under { fill: #ffffff1a; } #curve .chance { fill: #9ed6ff80; } #curve .hair { stroke: #ffffff8c; stroke-width: 1; stroke-dasharray: 3 3; } #curve .dot { fill: var(--sun); stroke: #fff; stroke-width: 2; }
 /* The slider lies over the line, so mouse, finger and arrow keys all work. */
-#hourPick { position: absolute; inset: auto 0 0; height: 136px; width: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; } .ribbon:has(#hourPick:focus-visible) { outline: 2px solid #fff; border-radius: 12px; }
+#hourPick { position: absolute; inset: auto 0 0; height: 142px; width: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; } .ribbon:has(#hourPick:focus-visible) { outline: 2px solid #fff; border-radius: 12px; }
 .slogan { margin-top: 12px; color: var(--muted); font-size: 14px; } .slogan b { color: var(--ink); }
 
 main.wrap { padding-top: 26px; padding-bottom: 56px; }
@@ -202,7 +202,7 @@ ul.today a, ul.today span { display: flex; align-items: center; gap: .6em; min-h
 .values .changed { border-color: #eeb41a; } .values li > .ic { width: 34px; height: 34px; } .values small { font-size: 13px; font-weight: 400; color: var(--muted); }
 .values .row { margin: 0; justify-content: end; } .values form { grid-column: 1 / -1; padding-top: 12px; border-top: 1px solid var(--line); } .values form .row { justify-content: start; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px 14px; } .chips span { display: flex; align-items: center; gap: .3em; } .chips .ic { width: 18px; height: 18px; color: var(--navy); } .chips .mine { background: #ffeeb5; border-radius: 8px; padding: 0 8px; font-weight: 600; }
-.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 12px; }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 12px; align-items: end; }
 .page img { display: block; max-width: 100%; max-height: 520px; border-radius: var(--round); margin: 8px 0 18px; } .page .lead { display: flex; align-items: center; gap: .4em; } .page .words { white-space: pre-line; font-size: 16px; max-width: 65ch; }
 
 .pop { position: fixed; inset: auto auto 20px 20px; z-index: 22; width: min(340px, calc(100vw - 40px)); background: #fff; border: 1px solid var(--line); border-radius: var(--round); padding: 14px 18px; box-shadow: 0 10px 36px #0c214533; animation: rise .3s ease-out; }

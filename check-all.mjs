@@ -42,7 +42,7 @@ const checks = {
     try {
       const base = `http://localhost:${PORT}`;
       for (let i = 0; i < 50 && !(await fetch(base).catch(() => null)); i++) await new Promise((r) => setTimeout(r, 200));
-      for (const [path, want] of [['/', 200], ['/archive', 200], ['/photos', 200], ['/forum', 200], ['/admin', 200], ['/radar', 200], ['/cities', 200], ['/rain', 200], ['/climate', 200], ['/votes', 200], ['/tips', 200], ['/about', 200], ['/contact', 200], ['/snow', 200], ['/warming', 200], ['/blessings', 200], ['/api/climate', 200], ['/api/votes', 200], ['/api/home', 200], ['/api/archive', 200], ['/.env', 404], ['/..%2f.env', 404], ['/server.mjs', 404]]) {
+      for (const [path, want] of [['/', 200], ['/archive', 200], ['/photos', 200], ['/forum', 200], ['/admin', 200], ['/radar', 200], ['/cities', 200], ['/rain', 200], ['/climate', 200], ['/votes', 200], ['/tips', 200], ['/about', 200], ['/contact', 200], ['/page', 200], ['/snow', 200], ['/warming', 200], ['/blessings', 200], ['/api/climate', 200], ['/api/votes', 200], ['/api/home', 200], ['/api/archive', 200], ['/.env', 404], ['/..%2f.env', 404], ['/server.mjs', 404]]) {
         const status = (await fetch(base + path).catch(() => null))?.status;
         if (status !== want) bad.push(`${path}: התקבל ${status ?? 'אין תשובה'}, ציפינו ל-${want}`);
       }

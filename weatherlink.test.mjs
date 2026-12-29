@@ -127,6 +127,62 @@ test('the forecaster replaces the computed forecast, and only today onward', asy
   assert.equal(days.length, 1);
 });
 
+test('the forecaster changes single values, and everything else stays computed', async () => {
+  const { env, call, login } = site();
+  await collect(env, NOW);
+  const cookie = await login(), day = dayOf(NOW + 86_400_000);
+  const save = (path, body) => call(`/api/admin/${path}`, { body, cookie });
+  const before = (await call('/api/home')).data.ahead;
+  assert.equal((await save('forecast', { days: [{ day, maxC: 15, rainChance: 80 }] })).status, 200);
+  const { ahead } = (await call('/api/home')).data;
+  assert.deepEqual([ahead[1].maxC, ahead[1].minC, ahead[1].icon, ahead[1].rainChance], [15, before[1].minC, before[1].icon, 80]);
+  assert.deepEqual(ahead.toSpliced(1, 1), before.toSpliced(1, 1));
+  let state = (await call('/api/admin/state', { cookie })).data;
+  assert.equal(state.days[1].own.minC, null);
+  assert.equal(state.days[2].own, null);
+  // A lone value may not cross the computed one, and an emptied day is computed again.
+  assert.equal((await save('forecast', { days: [{ day, minC: 14 }] })).status, 400);
+  assert.equal((await save('forecast', { days: [{ day }] })).status, 200);
+  assert.deepEqual((await call('/api/home')).data.ahead, before);
+
+  const { t } = state.hours[0], [hour] = (await call('/api/home')).data.hourly;
+  assert.equal((await save('hours', { hours: [{ t, temperatureC: 4, icon: 'snow' }] })).status, 200);
+  const [changed] = (await call('/api/home')).data.hourly;
+  assert.deepEqual([changed.temperatureC, changed.code, changed.rainChance], [4, 73, hour.rainChance]);
+  assert.ok(!('own' in changed) && !('icon' in changed));
+  for (const bad of [{ t: t + 1, temperatureC: 4 }, { t, temperatureC: 99 }, { t, icon: 'wind' }, { t: t - 86_400_000, temperatureC: 4 }]) assert.equal((await save('hours', { hours: [bad] })).status, 400);
+  assert.equal((await call('/api/admin/hours', { body: { hours: [{ t }] } })).status, 401);
+  assert.equal((await save('hours', { hours: [{ t }] })).status, 200);
+  assert.deepEqual((await call('/api/home')).data.hourly[0], hour);
+});
+
+test('the manager adds, edits and deletes news, captions and pages', async () => {
+  const { call, login } = site(), cookie = await login();
+  const save = (path, body) => call(`/api/admin/${path}`, { body, cookie });
+  const state = async () => (await call('/api/admin/state', { cookie })).data;
+  await save('news', { title: 'ישן', body: '', pop: true });
+  const [{ id }] = (await state()).news;
+  assert.equal((await save('news', { id, title: 'חדש', body: 'x', pop: false })).status, 200);
+  assert.deepEqual((await state()).news.map((n) => [n.title, n.pop]), [['חדש', 0]]);
+  assert.equal((await save('news', { id: 99, title: 'x' })).status, 404);
+  const data = Buffer.from([0xff, 0xd8, 0xff, 1]).toString('base64');
+  await save('photo', { caption: 'א', data });
+  const photo = (await state()).photos[0].id;
+  assert.equal((await save('photo-caption', { id: photo, caption: 'ב' })).status, 200);
+  assert.equal((await state()).photos[0].caption, 'ב');
+
+  const page = (await save('page', { title: 'דף', body: '<b>טקסט</b>', data })).data.id;
+  assert.deepEqual((await call('/api/pages')).data, [{ id: page, title: 'דף' }]);
+  assert.equal((await call(`/api/page-photo?id=${page}`)).status, 200);
+  await save('page', { id: page, title: 'דף 2', body: 'y' });
+  assert.equal((await call(`/api/page?id=${page}`)).data.picture, 1);
+  await save('page', { id: page, title: 'דף 2', body: 'y', removePicture: true });
+  assert.equal((await call(`/api/page-photo?id=${page}`)).status, 404);
+  assert.equal((await call('/api/admin/page', { body: { title: 'x' } })).status, 401);
+  await save('page-delete', { id: page });
+  assert.equal((await call(`/api/page?id=${page}`)).status, 404);
+});
+
 test('managing needs a login: no cookie, forged, expired or cross-site is refused', async () => {
   const { call, login } = site();
   const body = { title: 'x' };
