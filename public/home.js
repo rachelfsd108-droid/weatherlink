@@ -49,6 +49,7 @@ function renderHero({ current: c, hourly, message }) {
     $('temp').textContent = c.temperatureC === null ? '–' : `${num(c.temperatureC)}°`;
     $('meta').textContent = `${feels === null ? '' : `מרגיש כמו ${deg(feels)}, `}נמדד ב-${stamp(c.measuredAt)}`;
   }
+  else $('meta').textContent = 'עוד אין מדידה מהתחנה';
   if (message) {
     $('headline').textContent = message.title;
     $('say').textContent = message.text;

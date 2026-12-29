@@ -56,7 +56,7 @@ function svg(tag, attrs, text) {
 }
 function icon(name, label) {
   const root = svg('svg', label ? { class: 'ic', role: 'img', 'aria-label': label } : { class: 'ic', 'aria-hidden': 'true' });
-  root.append(svg('use', { href: `/img/icons.svg#${name}` }));
+  root.append(svg('use', { href: `#i-${name}` }));
   return root;
 }
 
@@ -98,7 +98,7 @@ function clothing(f) {
   const pages = [['/', 'עכשיו'], ['/archive', 'ארכיון'], ['/photos', 'תמונות'], ['/forum', 'פורום']];
   const here = location.pathname.replace(/\.html$/, '');
   const nav = el('nav', null, { 'aria-label': 'ראשי' }, ...pages.map(([href, name]) => el('a', name, here === href ? { href, 'aria-current': 'page' } : { href })));
-  const brand = el('a', null, { class: 'brand', href: '/' }, el('img', null, { src: '/img/logo.svg', alt: '', width: 60, height: 60 }), el('span', null, {}, el('b', SITE.name), el('small', SITE.slogan)));
+  const brand = el('a', null, { class: 'brand', href: '/' }, icon('logo'), el('span', null, {}, el('b', SITE.name), el('small', SITE.slogan)));
   $('header').append(brand, nav);
   document.title = document.title ? `${document.title} | ${SITE.name}` : SITE.name;
   addEventListener('DOMContentLoaded', () => {
