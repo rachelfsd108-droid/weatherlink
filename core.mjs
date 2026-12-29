@@ -23,6 +23,9 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS readings_day ON readings (day)',
   'CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, minC REAL, maxC REAL, gustKmh REAL, rainMm REAL, first INTEGER, n INTEGER)',
   'CREATE TABLE IF NOT EXISTS forecasts (day TEXT PRIMARY KEY, minC REAL, maxC REAL, icon TEXT NOT NULL, text TEXT NOT NULL, t INTEGER NOT NULL)',
+  // Single values that the forecaster changed: k is day:YYYY-MM-DD or hour:<ms>, data holds only the changed fields.
+  'CREATE TABLE IF NOT EXISTS edits (k TEXT PRIMARY KEY, data TEXT NOT NULL, t INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS pages (id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, data TEXT, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, pop INTEGER NOT NULL, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS photos (id INTEGER PRIMARY KEY, caption TEXT NOT NULL, data TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY, parent INTEGER, name TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, ok INTEGER NOT NULL, who TEXT NOT NULL, t INTEGER NOT NULL)',
@@ -168,9 +171,17 @@ function text(value, max, name, required = true) {
   return clean;
 }
 function degrees(value, name) {
+  if (value == null) return null;
   if (typeof value !== 'number' || !Number.isFinite(value) || value < -20 || value > 55) throw new Refused(`${name}: צריך מספר בין 20- ל-55.`);
   return Math.round(value);
 }
+function amount(value, max, name) {
+  if (value == null) return null;
+  if (typeof value !== 'number' || !(value >= 0 && value <= max)) throw new Refused(`${name}: צריך מספר בין 0 ל-${max}.`);
+  return Math.round(value * 10) / 10;
+}
+const percent = (value) => { const v = amount(value, 100, 'סיכוי לגשם'); return v === null ? null : Math.round(v); };
+const given = (values) => Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null));
 const idOf = (value) => {
   if (!Number.isSafeInteger(value) || value < 1) throw new Refused('הפריט לא נמצא.', 404);
   return value;
@@ -194,6 +205,11 @@ const PHOTOS = 'SELECT id, caption, t FROM photos ORDER BY t DESC LIMIT ?';
 const THREADS = `SELECT id, name, title, t, (SELECT COUNT(*) FROM posts r WHERE r.ok = 1 AND r.parent = p.id) AS replies
   FROM posts p WHERE ok = 1 AND parent IS NULL ORDER BY t DESC LIMIT ?`;
 const rows = async (statement) => (await statement.all()).results;
+async function changed(statement) {
+  const row = await statement.first();
+  if (!row) throw new Refused('הפריט לא נמצא.', 404);
+  return row;
+}
 
 function modelDays(forecast) {
   return Object.fromEntries((forecast?.daily ?? []).map((d) => [dayOf(d.t), d]));
@@ -202,35 +218,60 @@ function modelDays(forecast) {
 const SKY_NAMES = { sun: 'בהיר', part: 'מעונן חלקית', cloud: 'מעונן', rain: 'גשם', storm: 'סופת רעמים', snow: 'שלג', fog: 'ערפל', wind: 'רוחות חזקות', dust: 'אובך' };
 // The same WMO table as skyOf in public/base.js.
 const skyOf = (code) => (code == null ? 'part' : code === 0 ? 'sun' : code <= 2 ? 'part' : code === 3 ? 'cloud' : code <= 48 ? 'fog' : code <= 67 ? 'rain' : code <= 77 ? 'snow' : code <= 82 ? 'rain' : code <= 86 ? 'snow' : 'storm');
-// One shape for every day. Visitors never see whether a day was written or computed; only the admin page tells.
+// The WMO code for each sky that an hour can have. Wind and dust have none.
+const CODES = { sun: 0, part: 2, cloud: 3, fog: 45, rain: 61, snow: 73, storm: 95 };
+// One shape for every day. The forecaster may write a whole day or single values; the rest stays computed.
+// Visitors never see which is which; only the admin page tells.
 function publicDay(day, own, model) {
-  const icon = own?.icon ?? skyOf(model.code), wet = ['rain', 'storm', 'snow'].includes(icon);
-  const { minC, maxC } = own ?? model;
-  // A computed chance of rain would contradict a dry day that was written by hand.
-  const agrees = model && (!own || wet || model.rainChance < 30);
-  return { day, minC: Math.round(minC), maxC: Math.round(maxC), icon, text: own?.text || SKY_NAMES[icon], rainMm: agrees ? model.rainMm : null, rainChance: agrees ? model.rainChance : null };
+  const icon = own?.icon || skyOf(model?.code), wet = ['rain', 'storm', 'snow'].includes(icon);
+  let minC = own?.minC ?? model?.minC, maxC = own?.maxC ?? model?.maxC;
+  if (minC == null || maxC == null) return null;
+  // A computed value that later moves past a written one gives way to it.
+  if (minC > maxC) { if (own?.minC != null) maxC = minC; else minC = maxC; }
+  // A computed chance of rain would contradict a dry sky that was written by hand.
+  const agrees = model && (!own?.icon || wet || model.rainChance < 30);
+  return { day, minC: Math.round(minC), maxC: Math.round(maxC), icon, text: own?.text || SKY_NAMES[icon], rainMm: own?.rainMm ?? (agrees ? model.rainMm : null), rainChance: own?.rainChance ?? (agrees ? model.rainChance : null) };
+}
+
+const editsOf = async (db, kind, from) => Object.fromEntries((await rows(db.prepare('SELECT k, data FROM edits WHERE k >= ? AND k < ?').bind(`${kind}:${from}`, `${kind};`))).map((e) => [e.k.slice(kind.length + 1), JSON.parse(e.data)]));
+// What the forecaster wrote for each day from `today` on.
+async function ownDays(db, today) {
+  const [written, extra] = await Promise.all([rows(db.prepare('SELECT * FROM forecasts WHERE day >= ? ORDER BY day LIMIT 7').bind(today)), editsOf(db, 'day', today)]);
+  return Object.fromEntries(written.map(({ day, minC, maxC, icon, text: words }) => [day, { minC, maxC, icon, text: words, ...extra[day] }]));
+}
+// The computed forecast with the forecaster's hours in it. Everything public reads hours from here.
+async function withEdits(db, forecast, now) {
+  if (!forecast) return null;
+  const edits = await editsOf(db, 'hour', now - 24 * HOUR);
+  return { ...forecast, hourly: forecast.hourly.map((h) => {
+    const own = edits[h.t];
+    if (!own) return h;
+    const { icon, ...values } = own;
+    const shift = own.temperatureC == null || h.temperatureC == null ? 0 : own.temperatureC - h.temperatureC;
+    return { ...h, ...values, feelsC: h.feelsC == null ? null : h.feelsC + shift, ...(icon ? { code: CODES[icon] } : {}) };
+  }) };
 }
 
 async function home(env, now) {
   const { db } = env;
   const today = dayOf(now);
-  const [kv, last, past, own, news, photos, threads] = await Promise.all([
+  const [kv, last, past, mine, news, photos, threads] = await Promise.all([
     getKv(db, 'status', 'forecast', 'message'),
     db.prepare('SELECT data FROM readings ORDER BY t DESC LIMIT 1').first(),
     rows(db.prepare('SELECT * FROM days WHERE day >= ? AND day <= ? ORDER BY day').bind(addDays(today, -3), today)),
-    rows(db.prepare('SELECT * FROM forecasts WHERE day >= ? ORDER BY day LIMIT 7').bind(today)),
+    ownDays(db, today),
     rows(db.prepare(NEWS)),
     rows(db.prepare(PHOTOS).bind(3)),
     rows(db.prepare(THREADS).bind(4)),
   ]);
   // An old forecast misleads more than a missing one.
-  const forecast = kv.forecast && now - kv.forecast.t < FORECAST_MAX_AGE ? kv.forecast.value : null;
+  const forecast = await withEdits(db, kv.forecast && now - kv.forecast.t < FORECAST_MAX_AGE ? kv.forecast.value : null, now);
   const model = modelDays(forecast);
-  const mine = Object.fromEntries(own.map((f) => [f.day, f]));
   const ahead = [];
   for (let i = 0; i < 7; i++) {
     const day = addDays(today, i);
-    if (mine[day] || model[day]) ahead.push(publicDay(day, mine[day], model[day]));
+    const shown = publicDay(day, mine[day], model[day]);
+    if (shown) ahead.push(shown);
   }
   const message = kv.message?.value;
   return {
@@ -268,6 +309,17 @@ const GET = {
     return json({ month, today, first: first?.day ?? null, days });
   },
   '/api/photos': async ({ db }) => json(await rows(db.prepare(PHOTOS).bind(60))),
+  '/api/pages': async ({ db }) => json(await rows(db.prepare('SELECT id, title FROM pages ORDER BY id LIMIT 50'))),
+  '/api/page': async ({ db }, url) => {
+    const page = await db.prepare('SELECT id, title, body, t, data IS NOT NULL AS picture FROM pages WHERE id = ?').bind(idOf(Number(url.searchParams.get('id')))).first();
+    if (!page) throw new Refused('הדף לא נמצא.', 404);
+    return json(page);
+  },
+  '/api/page-photo': async ({ db }, url) => {
+    const page = await db.prepare('SELECT data FROM pages WHERE id = ?').bind(idOf(Number(url.searchParams.get('id')))).first();
+    if (!page?.data) throw new Refused('התמונה לא נמצאה.', 404);
+    return new Response(Buffer.from(page.data, 'base64'), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' } });
+  },
   '/api/forum': async ({ db }) => json(await rows(db.prepare(THREADS).bind(100))),
   '/api/thread': async ({ db }, url) => {
     const id = idOf(Number(url.searchParams.get('id')));
@@ -282,23 +334,28 @@ const ADMIN_GET = {
   '/api/admin/state': async (env, url, ctx) => {
     const { db } = env;
     const today = dayOf(ctx.now);
-    const [kv, own, pending, approved, news, photos, compare] = await Promise.all([
+    const [kv, own, pending, approved, news, photos, compare, hourEdits, pages] = await Promise.all([
       getKv(db, 'forecast', 'message', 'status', 'reminders'),
-      rows(db.prepare('SELECT * FROM forecasts WHERE day >= ? ORDER BY day LIMIT 7').bind(today)),
+      ownDays(db, today),
       rows(db.prepare('SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent WHERE p.ok = 0 ORDER BY p.t LIMIT 100')),
       rows(db.prepare('SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent WHERE p.ok = 1 ORDER BY p.t DESC LIMIT 50')),
       rows(db.prepare(NEWS)),
       rows(db.prepare(PHOTOS).bind(60)),
       rows(db.prepare('SELECT d.*, f.maxC AS saidMax, f.minC AS saidMin, f.icon AS saidIcon, f.text AS saidText FROM days d LEFT JOIN forecasts f ON f.day = d.day WHERE d.day >= ? AND d.day <= ? ORDER BY d.day DESC').bind(addDays(today, -30), addDays(today, -1))),
+      editsOf(db, 'hour', ctx.now - HOUR),
+      rows(db.prepare('SELECT id, title, body, t, data IS NOT NULL AS picture FROM pages ORDER BY id LIMIT 50')),
     ]);
     const model = modelDays(kv.forecast?.value);
     const days = Array.from({ length: 7 }, (_, i) => {
       const day = addDays(today, i);
-      return { day, own: own.find((f) => f.day === day) ?? null, model: model[day] ? { minC: model[day].minC, maxC: model[day].maxC, code: model[day].code } : null };
+      const m = model[day];
+      return { day, own: own[day] ?? null, model: m ? { minC: Math.round(m.minC), maxC: Math.round(m.maxC), icon: skyOf(m.code), rainMm: m.rainMm, rainChance: m.rainChance, text: '' } : null };
     });
+    const hours = (kv.forecast?.value.hourly ?? []).filter((h) => h.t + HOUR > ctx.now).map(({ t, temperatureC, code, rainChance, rainMm, windKmh, gustKmh }) =>
+      ({ t, day: dayOf(t), own: hourEdits[t] ?? null, model: { temperatureC, icon: skyOf(code), rainChance, rainMm, windKmh, gustKmh } }));
     const message = kv.message?.value;
     const { on, deadline, hoursBefore } = { ...DEFAULTS, ...kv.reminders?.value };
-    return json({ reminders: { on, deadline, hoursBefore, channels: channelsReady(env) }, days, compare, pending, approved, news, photos, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
+    return json({ reminders: { on, deadline, hoursBefore, channels: channelsReady(env) }, days, hours, pages, compare, pending, approved, news, photos, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
   },
 };
 
@@ -343,20 +400,43 @@ const POST = {
 };
 
 const ADMIN_POST = {
+  // An empty value means: keep the computed one.
   '/api/admin/forecast': async ({ db }, body, ctx) => {
     const today = dayOf(ctx.now);
     const last = addDays(today, 6);
     if (!Array.isArray(body.days) || body.days.length > 7) throw new Refused('הבקשה לא תקינה.');
-    const work = body.days.map((d) => {
+    const kv = await getKv(db, 'forecast');
+    const model = modelDays(kv.forecast?.value);
+    const work = body.days.flatMap((d) => {
       // Past days are locked, so the archive shows what was really forecast.
       if (typeof d?.day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(d.day) || d.day < today || d.day > last) throw new Refused('אפשר לעדכן רק את היום ואת ששת הימים הבאים.');
-      if (d.clear) return db.prepare('DELETE FROM forecasts WHERE day = ?').bind(d.day);
       const minC = degrees(d.minC, 'טמפרטורת לילה'), maxC = degrees(d.maxC, 'טמפרטורת יום');
-      if (minC > maxC) throw new Refused('טמפרטורת הלילה גבוהה מטמפרטורת היום.');
-      if (!ICONS.has(d.icon)) throw new Refused('צריך לבחור מצב שמיים.');
-      return db.prepare('INSERT OR REPLACE INTO forecasts (day, minC, maxC, icon, text, t) VALUES (?, ?, ?, ?, ?, ?)').bind(d.day, minC, maxC, d.icon, text(d.text, 80, 'תיאור', false), ctx.now);
+      const min = minC ?? model[d.day]?.minC, max = maxC ?? model[d.day]?.maxC;
+      if (d.icon && !ICONS.has(d.icon)) throw new Refused('צריך לבחור מצב שמיים.');
+      const icon = d.icon || '', words = text(d.text, 80, 'תיאור', false);
+      const extra = given({ rainMm: amount(d.rainMm, 500, 'כמות הגשם'), rainChance: percent(d.rainChance) });
+      const clear = [db.prepare('DELETE FROM forecasts WHERE day = ?').bind(d.day), db.prepare('DELETE FROM edits WHERE k = ?').bind(`day:${d.day}`)];
+      if (minC === null && maxC === null && !icon && !words && !Object.keys(extra).length) return clear;
+      if (min == null || max == null) throw new Refused('אין כרגע תחזית ממוחשבת ליום הזה, ולכן צריך למלא גם יום וגם לילה.');
+      if (min > max) throw new Refused('טמפרטורת הלילה גבוהה מטמפרטורת היום.');
+      return [...clear, db.prepare('INSERT INTO forecasts (day, minC, maxC, icon, text, t) VALUES (?, ?, ?, ?, ?, ?)').bind(d.day, minC, maxC, icon, words, ctx.now),
+        ...(Object.keys(extra).length ? [db.prepare('INSERT INTO edits (k, data, t) VALUES (?, ?, ?)').bind(`day:${d.day}`, JSON.stringify(extra), ctx.now)] : [])];
     });
     if (work.length) await db.batch(work);
+    return json({ ok: true });
+  },
+  '/api/admin/hours': async ({ db }, body, ctx) => {
+    if (!Array.isArray(body.hours) || !body.hours.length || body.hours.length > 168) throw new Refused('הבקשה לא תקינה.');
+    const work = [db.prepare("DELETE FROM edits WHERE k >= 'hour:' AND k < ?").bind(`hour:${ctx.now - 48 * HOUR}`)];
+    for (const h of body.hours) {
+      if (!Number.isSafeInteger(h?.t) || h.t % HOUR || h.t + HOUR <= ctx.now || h.t > ctx.now + 7 * 24 * HOUR) throw new Refused('אפשר לעדכן רק שעות מעכשיו ועד שבוע קדימה.');
+      if (h.icon && !Object.hasOwn(CODES, h.icon)) throw new Refused('צריך לבחור מצב שמיים.');
+      const data = given({ temperatureC: degrees(h.temperatureC, 'טמפרטורה'), icon: h.icon || null, rainChance: percent(h.rainChance), rainMm: amount(h.rainMm, 200, 'כמות הגשם'),
+        windKmh: amount(h.windKmh, 250, 'רוח'), gustKmh: amount(h.gustKmh, 250, 'משבי רוח') });
+      work.push(Object.keys(data).length ? db.prepare('INSERT OR REPLACE INTO edits (k, data, t) VALUES (?, ?, ?)').bind(`hour:${h.t}`, JSON.stringify(data), ctx.now)
+        : db.prepare('DELETE FROM edits WHERE k = ?').bind(`hour:${h.t}`));
+    }
+    await db.batch(work);
     return json({ ok: true });
   },
   '/api/admin/message': async ({ db }, body, ctx) => {
@@ -382,7 +462,9 @@ const ADMIN_POST = {
     return json({ sent: await send(env, { subject: 'ניסיון מאתר מזג האוויר', text: 'זו הודעת ניסיון. התזכורות פועלות.' }) });
   },
   '/api/admin/news': async ({ db }, body, ctx) => {
-    await db.prepare('INSERT INTO news (title, body, pop, t) VALUES (?, ?, ?, ?)').bind(text(body.title, 120, 'כותרת'), text(body.body, 3000, 'תוכן', false), body.pop ? 1 : 0, ctx.now).run();
+    const values = [text(body.title, 120, 'כותרת'), text(body.body, 3000, 'תוכן', false), body.pop ? 1 : 0];
+    if (body.id != null) await changed(db.prepare('UPDATE news SET title = ?, body = ?, pop = ? WHERE id = ? RETURNING id').bind(...values, idOf(body.id)));
+    else await db.prepare('INSERT INTO news (title, body, pop, t) VALUES (?, ?, ?, ?)').bind(...values, ctx.now).run();
     return json({ ok: true });
   },
   '/api/admin/news-delete': async ({ db }, body) => {
@@ -395,6 +477,24 @@ const ADMIN_POST = {
     if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw new Refused('אפשר להעלות רק תמונה.');
     if (bytes.length > MAX_PHOTO_BYTES) throw new Refused('התמונה גדולה מדי.', 413);
     await db.prepare('INSERT INTO photos (caption, data, t) VALUES (?, ?, ?)').bind(text(body.caption, 120, 'כיתוב'), data, ctx.now).run();
+    return json({ ok: true });
+  },
+  '/api/admin/photo-caption': async ({ db }, body) => {
+    await changed(db.prepare('UPDATE photos SET caption = ? WHERE id = ? RETURNING id').bind(text(body.caption, 120, 'כיתוב'), idOf(body.id)));
+    return json({ ok: true });
+  },
+  // A page keeps its picture unless a new one arrives or removePicture is set.
+  '/api/admin/page': async ({ db }, body, ctx) => {
+    const title = text(body.title, 60, 'שם הדף'), words = text(body.body, 8000, 'טקסט', false), data = body.data == null ? null : jpeg(body.data);
+    if (body.id != null) {
+      const page = await changed(db.prepare('UPDATE pages SET title = ?, body = ?, data = CASE WHEN ? THEN NULL ELSE COALESCE(?, data) END, t = ? WHERE id = ? RETURNING id').bind(title, words, body.removePicture && !data ? 1 : 0, data, ctx.now, idOf(body.id)));
+      return json({ ok: true, id: page.id });
+    }
+    if ((await db.prepare('SELECT COUNT(*) AS n FROM pages').first()).n >= 50) throw new Refused('אפשר עד 50 דפים. כדי להוסיף דף צריך למחוק דף ישן.');
+    return json({ ok: true, id: (await db.prepare('INSERT INTO pages (title, body, data, t) VALUES (?, ?, ?, ?) RETURNING id').bind(title, words, data, ctx.now).first()).id });
+  },
+  '/api/admin/page-delete': async ({ db }, body) => {
+    await db.prepare('DELETE FROM pages WHERE id = ?').bind(idOf(body.id)).run();
     return json({ ok: true });
   },
   '/api/admin/photo-delete': async ({ db }, body) => {
