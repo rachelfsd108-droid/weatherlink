@@ -177,7 +177,7 @@ body:has(#panel) #status { position: sticky; top: 0; z-index: 5; background: var
 .pop button { margin-top: 12px; }
 footer { background: var(--navy); color: #fff; padding: 24px 0; }
 footer span { max-width: 62ch; align-items: start; }
-.manage { opacity: .7; padding: 6px; } .manage:hover { opacity: 1; }
+.manage { display: grid; place-items: center; width: 44px; height: 44px; opacity: .22; } .manage:hover, .manage:focus-visible { opacity: 1; }
 footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
 
 @media (max-width: 800px) {
