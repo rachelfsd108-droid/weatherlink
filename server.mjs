@@ -50,7 +50,7 @@ async function respond(req, res) {
   res.setHeader('Content-Type', TYPES[extname(found)]);
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org https://tilecache.rainviewer.com https://view.eumetsat.int; connect-src 'self' https://api.rainviewer.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'");
   return res.end(readFileSync(found));
 }
 

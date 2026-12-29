@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>צרו קשר</title>
+<meta name="description" content="שליחת הודעה למנהל האתר">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/img/logo.svg">
+<link rel="apple-touch-icon" href="/img/icon-192.png">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="preload" href="/fonts/fredoka-hebrew-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/features.css">
+</head>
+<body>
+<div class="head"><div class="wrap"><header id="header"></header></div></div>
+<script src="/icons.js"></script>
+<script src="/icons-more.js"></script>
+<script src="/base.js"></script>
+<main class="wrap">
+<h1 data-ic="mail">צרו קשר</h1>
+<form class="form" id="form">
+  <label><span data-ic="user">שם</span><input id="name" maxlength="30" autocomplete="name" required></label>
+  <label><span data-ic="mail">מייל או טלפון, אם רוצים תשובה</span><input id="reply" maxlength="80"></label>
+  <label><span data-ic="pencil">הודעה</span><textarea id="body" rows="6" maxlength="2000" required></textarea></label>
+  <label class="trap" aria-hidden="true">אתר<input id="website" tabindex="-1" autocomplete="off"></label>
+  <p class="lead">רק מנהל האתר רואה את ההודעה.</p>
+  <button class="btn" type="submit" data-ic="send">שליחה</button>
+  <p id="status" role="status"></p>
+</form>
+</main>
+<script src="/contact.js"></script>
+</body>
+</html>

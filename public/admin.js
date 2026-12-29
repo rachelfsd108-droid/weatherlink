@@ -58,6 +58,9 @@ async function load() {
   $('rChannels').textContent = `וואטסאפ: ${whatsapp ? 'מחובר' : 'עוד לא מחובר'}. מייל: ${mail ? 'מחובר' : 'עוד לא מחובר'}.`;
   $('count').textContent = s.pending.length ? `(${s.pending.length})` : '';
   $('pending').replaceChildren(...(s.pending.length ? s.pending.map((p) => postRow(p, true)) : [none('אין הודעות שמחכות.')]));
+  $('guestPhotos').replaceChildren(...(s.guestPhotos.length ? s.guestPhotos.map((p) => el('figure', null, {}, el('img', null, { src: `/api/admin/guest-photo?id=${p.id}`, alt: p.caption, loading: 'lazy' }), withIcon('figcaption', 'user', `${p.caption}, ${p.name}, ${ago(p.t)}`),
+    el('div', null, { class: 'row' }, button('ok', 'אישור', () => act('guest-photo-approve', { id: p.id }, 'התמונה עלתה לאתר.')), deleteButton(() => act('guest-photo-delete', { id: p.id }, 'התמונה נמחקה.'))))) : [el('p', 'אין תמונות שמחכות.')]));
+  $('contacts').replaceChildren(...(s.contacts.length ? s.contacts.map((c) => el('li', null, {}, el('b', c.name), el('small', [c.reply, ago(c.t)].filter(Boolean).join(', ')), el('p', c.body), el('div', null, { class: 'row' }, deleteButton(() => act('contact-delete', { id: c.id }, 'הפנייה נמחקה.'))))) : [none('אין פניות.')]));
   $('approved').replaceChildren(...(s.approved.length ? s.approved.map((p) => postRow(p, false)) : [none('עוד לא פורסמו הודעות.')]));
   $('newsList').replaceChildren(...s.news.map((n) => el('li', null, {}, el('b', n.title), el('small', `${ago(n.t)}${n.pop ? ', קופצת באתר' : ''}`), el('div', null, { class: 'row' }, deleteButton(() => act('news-delete', { id: n.id }, 'החדשה נמחקה.'))))));
   $('photoList').replaceChildren(...s.photos.map((p) => el('figure', null, {}, el('img', null, { src: `/photo/${p.id}`, alt: p.caption, loading: 'lazy' }), withIcon('figcaption', 'camera', p.caption), deleteButton(() => act('photo-delete', { id: p.id }, 'התמונה נמחקה.')))));
@@ -116,21 +119,6 @@ $('newsForm').addEventListener('submit', async (e) => {
   if (await act('news', { title: $('nTitle').value, body: $('nBody').value, pop: $('nPop').checked }, 'החדשה פורסמה.')) e.target.reset();
 });
 
-// Phones take huge pictures, so the browser shrinks them first. This also drops location data hidden in the file.
-async function shrink(file) {
-  const image = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  for (const [side, quality] of [[1600, 0.82], [1400, 0.72], [1100, 0.65], [800, 0.6]]) {
-    const scale = Math.min(1, side / Math.max(image.width, image.height));
-    const canvas = el('canvas', null, { width: Math.round(image.width * scale), height: Math.round(image.height * scale) });
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const data = canvas.toDataURL('image/jpeg', quality).split(',')[1];
-    if (data.length * 0.75 < 650_000) return data;
-  }
-  throw new Error('התמונה גדולה מדי.');
-}
 $('photoForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   say('מעלה תמונה…');

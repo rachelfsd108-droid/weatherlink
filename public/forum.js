@@ -30,3 +30,8 @@ $('form').addEventListener('submit', async (e) => {
   } catch (err) { $('status').textContent = err.message; }
   button.disabled = false;
 });
+
+$('search').addEventListener('input', () => {
+  const words = $('search').value.trim();
+  [...$('threads').children].forEach((li) => { li.hidden = !li.textContent.includes(words); });
+});

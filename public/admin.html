@@ -11,10 +11,12 @@
 <link rel="manifest" href="/app.webmanifest">
 <link rel="preload" href="/fonts/fredoka-hebrew-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/features.css">
 </head>
 <body>
 <div class="head"><div class="wrap"><header id="header"></header></div></div>
 <script src="/icons.js"></script>
+<script src="/icons-more.js"></script>
 <script src="/base.js"></script>
 <main class="wrap">
 <h1 data-ic="lock">ניהול האתר</h1>
@@ -22,6 +24,8 @@
 <p id="status" role="status"></p>
 <div id="panel" hidden>
   <section><h2 data-ic="bell">הודעות שמחכות לאישור <span id="count"></span></h2><ul class="list" id="pending"></ul></section>
+  <section><h2 data-ic="camera">תמונות מגולשים שמחכות לאישור</h2><div class="photos all" id="guestPhotos"></div></section>
+  <section><h2 data-ic="mail">פניות מ"צרו קשר"</h2><ul class="list" id="contacts"></ul></section>
   <section><h2 data-ic="part">התחזית שלי</h2><p class="lead">יום שנשאר ריק יוצג לפי התחזית הממוחשבת. כשיום מסתיים התחזית שלו ננעלת ועוברת לארכיון.</p>
     <form id="forecast"><div class="edit" id="editDays"></div><button class="btn" type="submit" data-ic="save">שמירת התחזית</button></form></section>
   <section><h2 data-ic="clock">תזכורות לחזאי</h2><p class="lead">אם חסרה תחזית למחר, תישלח תזכורת כמה שעות לפני המועד, עוד אחת רבע שעה לפניו, והודעה כשהאתר עובר לתחזית הממוחשבת. בשבת ובחג לא נשלח כלום, ובערב שבת וחג המועד הוא 12:00.</p>
@@ -43,6 +47,7 @@
   <button type="button" id="logout" data-ic="exit">יציאה</button>
 </div>
 </main>
+<script src="/shrink.js"></script>
 <script src="/admin.js"></script>
 </body>
 </html>

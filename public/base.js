@@ -102,6 +102,14 @@ function clothing(f) {
   const pages = [['/', 'עכשיו', 'now'], ['/archive', 'ארכיון', 'calendar'], ['/photos', 'תמונות', 'camera'], ['/forum', 'פורום', 'chat']];
   const here = location.pathname.replace(/\.html$/, '');
   const nav = el('nav', null, { 'aria-label': 'ראשי' }, ...pages.map(([href, name, ic]) => withIcon('a', ic, name, here === href ? { href, 'aria-current': 'page' } : { href })));
+  // Everything else sits in one menu, by group.
+  const groups = [['מה קורה', [['/radar', 'מכ"ם ולוויין', 'radar'], ['/cities', 'הארץ והעולם', 'globe'], ['/rain', 'גשם', 'drop']]], ['מה היה', [['/climate', 'ממוצעים ושיאים', 'trophy'], ['/votes', 'תחזיות אהובות', 'heart']]],
+    ['האתר', [['/tips', 'טיפים ומיתוסים', 'question'], ['/about', 'אודות', 'info'], ['/contact', 'צרו קשר', 'mail']]]];
+  const menu = el('details', null, { class: 'menu' }, withIcon('summary', 'menu', 'עוד'), el('div', null, {}, ...groups.map(([title, links]) => el('section', null, { style: 'margin:0' }, el('b', title),
+    ...links.map(([href, name, ic]) => withIcon('a', ic, name, here === href ? { href, 'aria-current': 'page' } : { href }))))));
+  addEventListener('click', (e) => { if (!menu.contains(e.target)) menu.open = false; });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) { menu.open = false; menu.firstChild.focus(); } });
+  nav.append(menu);
   const brand = el('a', null, { class: 'brand', href: '/' }, icon('logo'), el('span', null, {}, el('b', SITE.name), el('small', SITE.slogan)));
   $('header').append(brand, nav);
   document.title = document.title ? `${document.title} | ${SITE.name}` : SITE.name;

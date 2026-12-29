@@ -11,6 +11,7 @@
 <link rel="manifest" href="/app.webmanifest">
 <link rel="preload" href="/fonts/fredoka-hebrew-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/features.css">
 </head>
 <body>
 <div class="alert" id="alert" role="status" hidden><div class="wrap" id="alertText"></div></div>
@@ -20,7 +21,7 @@
   <div class="wrap">
     <div class="ticker" id="ticker" hidden><b data-ic="news">חדשות</b><span id="tick"></span></div>
     <div class="now">
-      <div class="words"><h1 id="headline">מזג האוויר בביתר עילית</h1><p class="say" id="say"></p><p class="by" id="by"></p><p class="meta" data-ic="temp"><span id="meta">טוען נתונים…</span></p></div>
+      <div class="words"><h1 id="headline">מזג האוויר בביתר עילית</h1><p class="say" id="say"></p><p class="by" id="by"></p><div class="wear" id="wear" hidden></div><p class="meta" data-ic="temp"><span id="meta">טוען נתונים…</span></p></div>
       <svg class="dial" id="dial" viewBox="14 14 452 222" role="img" aria-label="טמפרטורה">
         <defs><linearGradient id="d-arc" x1="0" x2="1"><stop offset="0" stop-color="#0b3a82"/><stop offset=".5" stop-color="#1187dc"/><stop offset="1" stop-color="#5fd0ff"/></linearGradient><radialGradient id="d-sun" cx=".5" cy="1" r="1"><stop offset="0" stop-color="#ffe873"/><stop offset="1" stop-color="#fcb81f"/></radialGradient></defs>
         <path d="M35 236a205 205 0 0 1 410 0" fill="none" stroke="url(#d-arc)" stroke-width="13"/>
@@ -40,13 +41,18 @@
   <svg class="shore" viewBox="0 0 1200 50" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30C160 0 320 50 520 28S880 4 1200 34V51H0z"/></svg>
 </div>
 <script src="/icons.js"></script>
+<script src="/icons-more.js"></script>
 <script src="/base.js"></script>
 <main class="wrap">
+<div id="firstSlot" hidden></div>
+<section id="mattersSection" hidden><h2 data-ic="now">מה חשוב עכשיו</h2><ul class="matters card" id="matters"></ul></section>
+<section id="timesSection" hidden><h2 data-ic="ok">זמן טוב ל…</h2><div class="times"><div class="card"><h3>עכשיו זה זמן טוב</h3><ul id="good"></ul></div><div class="card"><h3>עדיף לחכות</h3><ul id="bad"></ul></div></div></section>
 <section id="adviceSection" hidden><h2 data-ic="bulb">מה מתאים היום</h2><dl class="tiles" id="advice"></dl></section>
 <div class="side">
 <div>
 <section id="hourlySection" hidden>
   <h2 data-ic="clock">השעות הקרובות</h2>
+  <div class="ranges" id="tabs" role="group" aria-label="מה להציג"></div>
   <p class="lead">תחזית ממוחשבת. האחוזים הם הסיכוי לגשם.</p>
   <div class="scroll" tabindex="0" role="region" aria-label="שעות, אפשר לגלול לצדדים"><ol class="hourly" id="hourly"></ol></div>
 </section>
@@ -60,10 +66,12 @@
 </div>
 <div>
 <section id="newsSection" hidden><h2 data-ic="news">חדשות</h2><ul class="list card" id="news"></ul></section>
+<section><h2 data-ic="part">שעון עונות</h2><div class="season card" id="season"></div></section>
 <section><h2 data-ic="chat">מדברים בפורום</h2><ul class="list card" id="threads"></ul><a class="btn" href="/forum" data-ic="pencil">לכתוב בפורום</a></section>
 </div>
 </div>
 <section id="measuredSection" hidden><h2 data-ic="station">עוד מהתחנה</h2><dl class="facts card" id="measured"></dl></section>
+<section><h2 data-ic="chart" id="monthTitle">החודש אצלנו</h2><dl class="tiles" id="month"></dl><a class="btn" data-ic="trophy" href="/climate">לממוצעים ולשיאים</a></section>
 <section id="photosSection" hidden><h2 data-ic="camera">תמונות מהשטח</h2><div class="photos" id="photos"></div><a class="btn" href="/photos" data-ic="camera">לכל התמונות</a></section>
 <section>
   <h2 data-ic="chart">גרפים</h2>
@@ -71,7 +79,9 @@
   <p class="lead" id="note" hidden></p>
   <div class="charts" id="charts"></div>
 </section>
+<section><h2 data-ic="layout">סידור הדף</h2><p class="lead">מה יופיע ראשון בכל כניסה מהמכשיר הזה.</p><div class="ranges" id="arrange" role="group" aria-label="מה ראשון"></div></section>
 </main>
+<script src="/extra.js"></script>
 <script src="/home.js"></script>
 </body>
 </html>

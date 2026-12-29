@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מכ״ם ולוויין</title>
+<meta name="description" content="מכ״ם גשם ותמונת לוויין">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/img/logo.svg">
+<link rel="apple-touch-icon" href="/img/icon-192.png">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="preload" href="/fonts/fredoka-hebrew-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/leaflet/leaflet.css">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/features.css">
+</head>
+<body>
+<div class="head"><div class="wrap"><header id="header"></header></div></div>
+<script src="/icons.js"></script>
+<script src="/icons-more.js"></script>
+<script src="/base.js"></script>
+<main class="wrap">
+<h1 data-ic="radar">מכ"ם גשם</h1>
+<p class="lead">איפה יורד גשם עכשיו, ומה עבר כאן בשעתיים האחרונות.</p>
+<div class="map" id="map"></div>
+<div class="player"><button type="button" id="play" data-ic="next">הפעלה</button><input type="range" id="frame" min="0" max="0" value="0" aria-label="זמן"><output id="when">–</output></div>
+<p class="credit">נתוני המכ"ם: <a href="https://www.rainviewer.com/" rel="noopener">RainViewer</a>. ייתכן שלא כל גשם קל מופיע.</p>
+<p class="lead" id="status" role="status"></p>
+<section><h2 data-ic="globe">תמונת לוויין</h2><p class="lead">העננים מעל המזרח התיכון. התמונה מתעדכנת לאורך היום, ובלילה היא חשוכה.</p><img class="satellite" id="satellite" alt="תמונת לוויין של המזרח התיכון" width="900" height="600"><p class="credit">תמונה: <a href="https://view.eumetsat.int/" rel="noopener">EUMETSAT</a></p></section>
+</main>
+<script src="/leaflet/leaflet.js"></script>
+<script src="/radar.js"></script>
+</body>
+</html>

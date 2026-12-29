@@ -258,8 +258,12 @@ async function home(env, now) {
     const day = addDays(today, i);
     const m = model[day];
     const more = { sunrise: m?.sunrise ?? null, sunset: m?.sunset ?? null, uvMax: m?.uvMax ?? null, visibilityM: parts[day]?.noon?.visibilityM ?? null, votes: liked[day] ?? { up: 0, down: 0 } };
-    // The forecaster gives a high and a low, so only noon and night are known for that day.
-    if (mine[day]) ahead.push({ ...mine[day], by: 'forecaster', parts: { noon: { tempC: mine[day].maxC }, night: { tempC: mine[day].minC } }, ...more });
+    if (mine[day]) {
+      // The forecaster gives a high and a low. The morning comes from the hourly forecast, kept between the two.
+      const { minC, maxC } = mine[day], early = parts[day]?.morning?.tempC;
+      const own = { ...(early == null ? {} : { morning: { tempC: Math.min(maxC, Math.max(minC, early)) } }), noon: { tempC: maxC }, night: { tempC: minC } };
+      ahead.push({ ...mine[day], by: 'forecaster', parts: own, ...more });
+    }
     else if (model[day]) ahead.push({ day, minC: model[day].minC, maxC: model[day].maxC, code: model[day].code, rainMm: model[day].rainMm, rainChance: model[day].rainChance, by: 'model', parts: parts[day] ?? {}, ...more });
   }
   const message = kv.message?.value;

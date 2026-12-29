@@ -259,6 +259,7 @@ async function load() {
   renderMeasured(data.current, data.sun);
   renderNews(data.news);
   renderCommunity(data);
+  extras(data);
   loadCharts(data.current?.measuredAt);
 }
 const buttons = document.querySelectorAll('[data-hours]');
