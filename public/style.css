@@ -197,6 +197,7 @@ body:has(#panel) #status.good { background: var(--ink); color: #fff; } body:has(
 .badge { position: absolute; top: 8px; inset-inline-end: 8px; min-width: 24px; padding: 0 7px; border-radius: 12px; background: var(--sun); font-size: 14px; font-style: normal; font-weight: 600; }
 .today:is(ul) { list-style: none; padding: 0; margin-top: 14px; display: grid; gap: 8px; }
 ul.today a, ul.today span { display: flex; align-items: center; gap: .6em; min-height: 44px; padding: 8px 14px; background: #fff6da; border: 1px solid #f3d78a; border-radius: 12px; font-weight: 500; text-decoration: none; } ul.today a:hover { background: #ffeeb5; }
+.pick { display: flex; align-items: center; gap: 8px; } .pick select { width: auto; max-width: 210px; min-height: 38px; padding: 4px 10px; } #photoList button[aria-pressed=true] { background: var(--navy); border-color: var(--navy); color: #fff; }
 .values { list-style: none; padding: 0; margin-top: 12px; display: grid; gap: 8px; }
 .values li { display: grid; grid-template-columns: 36px 128px minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; padding: 9px 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--round); }
 .values .changed { border-color: #eeb41a; } .values li > .ic { width: 34px; height: 34px; } .values small { font-size: 13px; font-weight: 400; color: var(--muted); }

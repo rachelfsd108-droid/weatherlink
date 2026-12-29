@@ -29,6 +29,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS edits (k TEXT PRIMARY KEY, data TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS pages (id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, data TEXT, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, pop INTEGER NOT NULL, t INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS news_photos (news INTEGER PRIMARY KEY, photo INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS photos (id INTEGER PRIMARY KEY, caption TEXT NOT NULL, data TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY, parent INTEGER, name TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, ok INTEGER NOT NULL, who TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS posts_list ON posts (ok, parent, t)',
@@ -210,7 +211,14 @@ async function readJson(request) {
 
 // ---------- Reading ----------
 
-const NEWS = 'SELECT id, title, body, pop, t FROM news ORDER BY t DESC LIMIT 30';
+const NEWS_FIELDS = 'n.id, n.title, n.body, n.pop, n.t, p.id AS photo FROM news n LEFT JOIN news_photos x ON x.news = n.id LEFT JOIN photos p ON p.id = x.photo';
+const NEWS = `SELECT ${NEWS_FIELDS} ORDER BY n.t DESC LIMIT 30`;
+// The picture that the manager chose, with the day it was chosen.
+async function photoOfDay(db) {
+  const { photoOfDay: chosen } = await getKv(db, 'photoOfDay');
+  const photo = chosen && await db.prepare('SELECT id, caption, t FROM photos WHERE id = ?').bind(chosen.value).first();
+  return photo ? { ...photo, day: dayOf(chosen.t) } : null;
+}
 const PHOTOS = 'SELECT id, caption, t FROM photos ORDER BY t DESC LIMIT ?';
 const THREADS = `SELECT id, name, title, t, (SELECT COUNT(*) FROM posts r WHERE r.ok = 1 AND r.parent = p.id) AS replies
   FROM posts p WHERE ok = 1 AND parent IS NULL ORDER BY t DESC LIMIT ?`;
@@ -289,7 +297,7 @@ async function withEdits(db, forecast, now) {
 async function home(env, now) {
   const { db } = env;
   const today = dayOf(now);
-  const [kv, last, past, mine, news, photos, threads, month, dayVotes, wearVotes] = await Promise.all([
+  const [kv, last, past, mine, news, photos, threads, month, dayVotes, wearVotes, picture] = await Promise.all([
     getKv(db, 'status', 'forecast', 'message'),
     db.prepare('SELECT data FROM readings ORDER BY t DESC LIMIT 1').first(),
     rows(db.prepare('SELECT * FROM days WHERE day >= ? AND day <= ? ORDER BY day').bind(addDays(today, -3), today)),
@@ -300,6 +308,7 @@ async function home(env, now) {
     monthSoFar(db, today),
     rows(db.prepare(VOTES).bind('day', today)),
     rows(db.prepare(VOTES).bind('wear', today)),
+    photoOfDay(db),
   ]);
   // An old forecast misleads more than a missing one.
   const forecast = await withEdits(db, kv.forecast && now - kv.forecast.t < FORECAST_MAX_AGE ? kv.forecast.value : null, now);
@@ -325,7 +334,7 @@ async function home(env, now) {
     hourly: forecast?.hourly.filter((h) => h.t + HOUR > now).slice(0, 48) ?? [],
     sun: model[today] ? { sunrise: model[today].sunrise, sunset: model[today].sunset } : null,
     message: message && message.until > now ? message : null,
-    news, photos, threads, month,
+    news, photos, photoOfDay: picture, threads, month,
     wearVotes: tally(wearVotes)[today] ?? { up: 0, down: 0 },
   };
 }
@@ -333,7 +342,7 @@ async function home(env, now) {
 const json = (data, status = 200, headers = {}) =>
   new Response(typeof data === 'string' ? data : JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } });
 
-const FORUM_PAGE = 20;
+const FORUM_PAGE = 20, NEWS_PAGE = 10;
 // D1 refuses long patterns, so the search text is short.
 const like = (url) => `%${(url.searchParams.get('q') ?? '').trim().slice(0, 20).replace(/[!%_]/g, '!$&')}%`;
 
@@ -384,6 +393,13 @@ const GET = {
     for (const d of days) d.icon ||= 'part';
     return json({ days, season: Object.fromEntries(season.map((s) => [s.k, s.n])) });
   },
+  '/api/photo-of-day': async ({ db }) => json(await photoOfDay(db)),
+  // Every news item stays reachable, newest first.
+  '/api/news': async ({ db }, url) => {
+    const page = Math.min(1000, Math.max(0, Math.trunc(Number(url.searchParams.get('page'))) || 0));
+    const list = await rows(db.prepare(`SELECT ${NEWS_FIELDS} WHERE ?1 = '%%' OR n.title LIKE ?1 ESCAPE '!' OR n.body LIKE ?1 ESCAPE '!' ORDER BY n.t DESC, n.id DESC LIMIT ?2 OFFSET ?3`).bind(like(url), NEWS_PAGE + 1, page * NEWS_PAGE));
+    return json({ news: list.slice(0, NEWS_PAGE), more: list.length > NEWS_PAGE });
+  },
   '/api/photos': async ({ db }) => json(await rows(db.prepare(PHOTOS).bind(60))),
   '/api/pages': async ({ db }) => json(await rows(db.prepare('SELECT id, title FROM pages ORDER BY id LIMIT 50'))),
   '/api/page': async ({ db }, url) => {
@@ -419,7 +435,7 @@ const ADMIN_GET = {
   '/api/admin/state': async (env, url, ctx) => {
     const { db } = env;
     const today = dayOf(ctx.now);
-    const [kv, own, pending, news, photos, guestPhotos, contacts, compare, hourEdits, pages] = await Promise.all([
+    const [kv, own, pending, news, photos, guestPhotos, contacts, compare, hourEdits, pages, picture] = await Promise.all([
       getKv(db, 'forecast', 'message', 'status', 'reminders'),
       ownDays(db, today),
       rows(db.prepare('SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent WHERE p.ok = 0 ORDER BY p.t LIMIT 100')),
@@ -430,6 +446,7 @@ const ADMIN_GET = {
       rows(db.prepare('SELECT d.*, f.maxC AS saidMax, f.minC AS saidMin, f.icon AS saidIcon, f.text AS saidText FROM days d LEFT JOIN forecasts f ON f.day = d.day WHERE d.day >= ? AND d.day <= ? ORDER BY d.day DESC').bind(addDays(today, -30), addDays(today, -1))),
       editsOf(db, 'hour', ctx.now - HOUR),
       rows(db.prepare('SELECT id, title, body, t, data IS NOT NULL AS picture FROM pages ORDER BY id LIMIT 50')),
+      photoOfDay(db),
     ]);
     const model = modelDays(kv.forecast?.value);
     const days = Array.from({ length: 7 }, (_, i) => {
@@ -441,7 +458,7 @@ const ADMIN_GET = {
       ({ t, day: dayOf(t), own: hourEdits[t] ?? null, model: { temperatureC, icon: skyOf(code), rainChance, rainMm, windKmh, gustKmh } }));
     const message = kv.message?.value;
     const { on, deadline, hoursBefore } = { ...DEFAULTS, ...kv.reminders?.value };
-    return json({ reminders: { on, deadline, hoursBefore, channels: channelsReady(env) }, days, hours, pages, compare, pending, news, photos, guestPhotos, contacts, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
+    return json({ reminders: { on, deadline, hoursBefore, channels: channelsReady(env) }, days, hours, pages, compare, pending, news, photos, photoOfDay: picture?.id ?? null, guestPhotos, contacts, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
   },
 };
 
@@ -613,7 +630,26 @@ const ADMIN_POST = {
     return json({ ok: true });
   },
   '/api/admin/news-delete': async ({ db }, body) => {
-    await db.prepare('DELETE FROM news WHERE id = ?').bind(idOf(body.id)).run();
+    const id = idOf(body.id);
+    await db.batch([db.prepare('DELETE FROM news WHERE id = ?').bind(id), db.prepare('DELETE FROM news_photos WHERE news = ?').bind(id)]);
+    return json({ ok: true });
+  },
+  // One uploaded photo beside a news item. No photo removes it.
+  '/api/admin/news-photo': async ({ db }, body) => {
+    const id = idOf(body.id);
+    if (body.photo === null) await db.prepare('DELETE FROM news_photos WHERE news = ?').bind(id).run();
+    else {
+      const { results } = await db.prepare('INSERT OR REPLACE INTO news_photos (news, photo) SELECT n.id, p.id FROM news n, photos p WHERE n.id = ? AND p.id = ? RETURNING news').bind(id, idOf(body.photo)).all();
+      if (!results.length) throw new Refused('הפריט לא נמצא.', 404);
+    }
+    return json({ ok: true });
+  },
+  '/api/admin/photo-of-day': async ({ db }, body, ctx) => {
+    if (body.id === null) await db.prepare("DELETE FROM kv WHERE k = 'photoOfDay'").run();
+    else {
+      if (!await db.prepare('SELECT id FROM photos WHERE id = ?').bind(idOf(body.id)).first()) throw new Refused('הפריט לא נמצא.', 404);
+      await putKv(db, 'photoOfDay', body.id, ctx.now);
+    }
     return json({ ok: true });
   },
   '/api/admin/photo': async ({ db }, body, ctx) => {
@@ -639,7 +675,9 @@ const ADMIN_POST = {
     return json({ ok: true });
   },
   '/api/admin/photo-delete': async ({ db }, body) => {
-    await db.prepare('DELETE FROM photos WHERE id = ?').bind(idOf(body.id)).run();
+    const id = idOf(body.id);
+    // SQLite may give a deleted id to a new photo, so nothing may still point to it.
+    await db.batch([db.prepare('DELETE FROM photos WHERE id = ?').bind(id), db.prepare('DELETE FROM news_photos WHERE photo = ?').bind(id), db.prepare("DELETE FROM kv WHERE k = 'photoOfDay' AND v = ?").bind(String(id))]);
     return json({ ok: true });
   },
   '/api/admin/post-approve': async ({ db }, body) => {

@@ -182,7 +182,7 @@ async function load() {
     el('div', null, { class: 'row' }, button('ok', 'אישור', () => act('guest-photo-approve', { id: p.id }, 'התמונה עלתה לאתר.')), deleteButton(() => act('guest-photo-delete', { id: p.id }, 'התמונה נמחקה.'))))) : [withIcon('p', 'ok', 'אין תמונות שמחכות.', { class: 'empty' })]));
   $('contacts').replaceChildren(...(s.contacts.length ? s.contacts.map((c) => el('li', null, {}, icon('mail'), el('b', c.name), withIcon('small', 'clock', [c.reply, ago(c.t)].filter(Boolean).join(', ')), el('p', c.body), el('div', null, { class: 'row' }, deleteButton(() => act('contact-delete', { id: c.id }, 'הפנייה נמחקה.'))))) : [none('אין פניות.')]));
   $('newsList').replaceChildren(...(s.news.length ? s.news.map((n) => el('li', null, {}, icon('news'), el('b', n.title), withIcon('small', 'clock', `${ago(n.t)}${n.pop ? ', קופצת באתר' : ''}`), ...(n.body ? [el('p', n.body)] : []),
-    el('div', null, { class: 'row' }, button('pencil', 'עריכה', () => editNews(n)), deleteButton(() => act('news-delete', { id: n.id }, 'החדשה נמחקה.'))))) : [none('עוד אין חדשות.')]));
+    el('div', null, { class: 'row' }, button('pencil', 'עריכה', () => editNews(n)), newsPhoto(n, s.photos), deleteButton(() => act('news-delete', { id: n.id }, 'החדשה נמחקה.'))))) : [none('עוד אין חדשות.')]));
   $('photoList').replaceChildren(...s.photos.map(photoCard));
   $('pageList').replaceChildren(...(s.pages.length ? s.pages.map((p) => el('li', null, {}, icon('page'), el('a', p.title, { href: `/page?id=${p.id}` }), withIcon('small', 'clock', `עודכן: ${ago(p.t)}`),
     el('div', null, { class: 'row' }, button('pencil', 'עריכה', () => editPage(p)), deleteButton(() => act('page-delete', { id: p.id }, 'הדף נמחק.'))))) : [none('עוד אין דפים.')]));
@@ -191,7 +191,19 @@ async function load() {
   route();
   await loadPosts();
 }
+// Any picture already on the site can go with a news item.
+function newsPhoto(n, photos) {
+  const pick = el('select', null, {}, el('option', 'בלי תמונה', { value: '' }), ...photos.map((p) => el('option', p.caption, { value: p.id })));
+  // An older picture is not in the list of the latest ones, but stays chosen.
+  if (n.photo && !photos.some((p) => p.id === n.photo)) pick.append(el('option', 'תמונה ישנה יותר', { value: n.photo }));
+  pick.value = n.photo ?? '';
+  pick.addEventListener('change', () => act('news-photo', { id: n.id, photo: Number(pick.value) || null }, pick.value ? 'התמונה צורפה לחדשה.' : 'התמונה הוסרה מהחדשה.'));
+  return el('label', null, { class: 'pick' }, withIcon('span', 'camera', 'תמונה'), pick);
+}
 function photoCard(p) {
+  const today = state.photoOfDay === p.id;
+  const star = button('sun', 'תמונת היום', () => act('photo-of-day', { id: today ? null : p.id }, today ? 'אין עכשיו תמונת יום.' : 'התמונה מופיעה באתר כתמונת היום.'));
+  star.setAttribute('aria-pressed', today);
   const card = el('figure', null, {}, el('img', null, { src: `/photo/${p.id}`, alt: p.caption, loading: 'lazy' }), withIcon('figcaption', 'camera', p.caption));
   const buttons = el('div', null, { class: 'row' }, button('pencil', 'עריכת הכיתוב', () => {
     const input = el('input', null, { maxlength: 120, required: '', 'aria-label': 'כיתוב' });
@@ -201,7 +213,7 @@ function photoCard(p) {
     buttons.hidden = true;
     card.append(form);
     input.focus();
-  }), deleteButton(() => act('photo-delete', { id: p.id }, 'התמונה נמחקה.')));
+  }), star, deleteButton(() => act('photo-delete', { id: p.id }, 'התמונה נמחקה.')));
   card.append(buttons);
   return card;
 }

@@ -340,3 +340,30 @@ test('forum: old discussions are paged, searchable, open to replies, and deletab
   await call('/api/admin/post-delete', { body: { id: 26 }, cookie });
   assert.equal((await call('/api/thread?id=1')).data.replies.length, 0);
 });
+
+test('news: old items are paged and searchable, with a picture and a picture of the day', async () => {
+  const { env, call, login } = site();
+  const cookie = await login();
+  await call('/api/me');
+  for (let i = 1; i <= 12; i++) await env.db.prepare('INSERT INTO news (title, body, pop, t) VALUES (?, ?, 0, ?)').bind(`חדשה ${i}`, i === 1 ? 'ברד' : '', NOW - (13 - i) * 86_400_000).run();
+  for (const caption of ['ענן', 'קשת']) await env.db.prepare('INSERT INTO photos (caption, data, t) VALUES (?, ?, ?)').bind(caption, 'x', NOW).run();
+  const list = async (q) => (await call(`/api/news?${q}`)).data;
+  const first = await list(''), second = await list('page=1');
+  assert.deepEqual([first.news.length, first.more, second.news.length, second.more], [10, true, 2, false]);
+  assert.deepEqual((await list(`q=${encodeURIComponent('ברד')}`)).news.map((n) => n.title), ['חדשה 1']);
+  const act = async (path, body, who = cookie) => (await call(`/api/admin/${path}`, { body, cookie: who })).status;
+  assert.equal(await act('news-photo', { id: 12, photo: 2 }, ''), 401);
+  assert.equal(await act('photo-of-day', { id: 2 }, ''), 401);
+  assert.equal(await act('news-photo', { id: 12, photo: 9 }), 404);
+  assert.equal(await act('photo-of-day', { id: 9 }), 404);
+  assert.equal(await act('news-photo', { id: 12, photo: 2 }), 200);
+  assert.equal(await act('photo-of-day', { id: 2 }), 200);
+  const home = (await call('/api/home')).data;
+  assert.deepEqual([home.news[0].photo, home.news[1].photo, home.photoOfDay.caption], [2, null, 'קשת']);
+  assert.equal((await call('/api/admin/state', { cookie })).data.photoOfDay, 2);
+  // Deleting the photo removes it everywhere, even when a new photo gets the same id.
+  await act('photo-delete', { id: 2 });
+  await env.db.prepare('INSERT INTO photos (caption, data, t) VALUES (?, ?, ?)').bind('חדשה', 'x', NOW).run();
+  assert.equal((await list('')).news[0].photo, null);
+  assert.equal((await call('/api/photo-of-day')).data, null);
+});
