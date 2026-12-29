@@ -43,10 +43,16 @@ function renderHero({ current: c, hourly, message }) {
   if (raining) sky = 'rain';
   else if (['rain', 'storm', 'snow'].includes(sky)) sky = 'cloud';
   $('sky').dataset.sky = !day ? 'night' : ['sun', 'part'].includes(sky) ? 'clear' : 'grey';
+  $('sky').dataset.clouds = { sun: 0, part: 1 }[sky] ?? 2;
   $('drops').hidden = !raining || stale;
   if (c) {
     const feels = feelsLike(c);
     $('temp').textContent = c.temperatureC === null ? '–' : `${num(c.temperatureC)}°`;
+    // The dial runs from -5° on the left to 45° on the right.
+    const t = c.temperatureC;
+    $('needle').style.display = t === null ? 'none' : '';
+    if (t !== null) $('needle').style.transform = `rotate(${(Math.max(-5, Math.min(45, t)) - 20) * 3.6}deg)`;
+    $('dial').setAttribute('aria-label', t === null ? 'אין מדידת טמפרטורה' : `${num(t)} מעלות`);
     $('meta').textContent = `${feels === null ? '' : `מרגיש כמו ${deg(feels)}, `}נמדד ב-${stamp(c.measuredAt)}`;
   }
   else $('meta').textContent = 'עוד אין מדידה מהתחנה';
@@ -61,37 +67,34 @@ function renderHero({ current: c, hourly, message }) {
     $('by').textContent = '';
   }
   const stats = [
-    ['גשם היום', c?.rainTodayMm, (v) => `${num(v)} מ"מ`],
-    [c?.windDirDeg == null ? 'רוח' : `רוח ${dirName(c.windDirDeg)}`, c?.windKmh, (v) => `${num(v, 0)} קמ"ש`],
-    ['משבי רוח', c?.windGustKmh, (v) => `${num(v, 0)} קמ"ש`],
-    ['לחות', c?.humidityPct, (v) => `${num(v, 0)}%`],
-    ['לחץ אוויר', c?.pressureHpa, (v) => num(v)],
+    ['drop', 'גשם היום', c?.rainTodayMm, (v) => `${num(v)} מ"מ`],
+    ['breeze', c?.windDirDeg == null ? 'רוח' : `רוח ${dirName(c.windDirDeg)}`, c?.windKmh, (v) => `${num(v, 0)} קמ"ש`],
+    ['gust', 'משבי רוח', c?.windGustKmh, (v) => `${num(v, 0)} קמ"ש`],
+    ['humid', 'לחות', c?.humidityPct, (v) => `${num(v, 0)}%`],
+    ['gauge', 'לחץ אוויר', c?.pressureHpa, (v) => num(v)],
   ];
-  $('stats').replaceChildren(...stats.map(([name, v, show]) => el('div', null, {}, el('span', name), el('b', v == null ? '–' : show(v)))));
+  $('stats').replaceChildren(...stats.map(([ic, name, v, show]) => el('div', null, {}, icon(ic), el('span', name), el('b', v == null ? '–' : show(v)))));
 }
 
-function dayCard(day, sky, temps, main, small, cls, note) {
-  return el('li', null, { class: cls }, el('b', cls === 'today' ? 'היום' : weekday(day)), el('small', shortDate(noon(day))), icon(sky, SKIES[sky]),
-    el('strong', temps), el('b', main), el('small', small), ...(note ? [el('em', note)] : []));
+// One row per day: date, sky, words, then the day and night temperatures.
+function dayRow({ day, sky, max, min, main, small, cls, note, wet }) {
+  const temp = (ic, label, v) => el('span', null, { class: 'deg' }, icon(ic, label), el('strong', deg(v)));
+  return el('li', null, { class: cls }, el('div', null, { class: 'date' }, el('b', cls === 'today' ? 'היום' : weekday(day)), el('small', shortDate(noon(day)))), icon(sky, SKIES[sky]),
+    el('div', null, { class: 'what' }, el('b', main), ...(small ? [wet ? withIcon('small', 'drop', small) : el('small', small)] : []), ...(note ? [withIcon('em', note === 'החזאי' ? 'user' : 'computer', note)] : [])),
+    temp('sun', 'ביום', max), temp('moon', 'בלילה', min));
 }
 function renderDays({ past, measuredToday, ahead, today }) {
-  const cards = past.map((d) => dayCard(d.day, d.rainMm >= 0.5 ? 'rain' : d.saidIcon && d.saidIcon !== 'rain' ? d.saidIcon : 'part', range(d.maxC, d.minC),
-    d.rainMm >= 0.2 ? `${num(d.rainMm)} מ"מ` : 'יבש', d.saidMax == null ? (d.n < 48 ? 'נמדד חלק מהיום' : 'נמדד בתחנה') : `החזאי אמר ${range(d.saidMax, d.saidMin)}`, 'past'));
-  for (const d of ahead) {
+  $('past').replaceChildren(...past.toReversed().map((d) => dayRow({ day: d.day, sky: d.rainMm >= 0.5 ? 'rain' : d.saidIcon && d.saidIcon !== 'rain' ? d.saidIcon : 'part', max: d.maxC, min: d.minC,
+    main: d.rainMm >= 0.2 ? `ירדו ${num(d.rainMm)} מ"מ` : 'יבש', small: d.saidMax == null ? (d.n < 48 ? 'נמדד חלק מהיום' : 'נמדד בתחנה') : `החזאי אמר ${range(d.saidMax, d.saidMin)}`, cls: 'past' })));
+  $('days').replaceChildren(...ahead.map((d) => {
     const own = d.by === 'forecaster', sky = own ? d.icon : skyOf(d.code), isToday = d.day === today;
     const rain = isToday && measuredToday?.rainMm >= 0.2 ? `${num(measuredToday.rainMm)} מ"מ עד עכשיו` : !own && d.rainMm >= 0.5 ? `${num(d.rainMm, 0)} מ"מ` : '';
-    cards.push(dayCard(d.day, sky, range(d.maxC, d.minC), own ? d.text || SKIES[sky] : SKIES[sky], rain || (own ? '' : d.rainChance >= 10 ? `סיכוי לגשם ${d.rainChance}%` : ''), isToday ? 'today' : 'next', own ? 'החזאי' : 'ממוחשב'));
-  }
-  $('daysSection').hidden = !cards.length;
-  $('days').replaceChildren(...cards);
-  $('days').style.gridTemplateColumns = `repeat(${cards.length}, minmax(112px, 1fr))`;
+    const small = rain || (!own && d.rainChance >= 10 ? `סיכוי לגשם ${d.rainChance}%` : '');
+    return dayRow({ day: d.day, sky, max: d.maxC, min: d.minC, main: own ? d.text || SKIES[sky] : SKIES[sky], small, wet: Boolean(small), cls: isToday ? 'today' : 'next', note: own ? 'החזאי' : 'ממוחשב' });
+  }));
+  $('pastBox').hidden = !past.length;
+  $('daysSection').hidden = !past.length && !ahead.length;
   $('credit').hidden = !ahead.some((d) => d.by === 'model');
-}
-function centerToday() {
-  const box = $('daysScroll'), card = box.querySelector('.today');
-  if (!card) return;
-  const a = box.getBoundingClientRect(), b = card.getBoundingClientRect();
-  box.scrollLeft += (b.left + b.right - a.left - a.right) / 2;
 }
 
 function renderHourly(hourly) {
@@ -99,7 +102,7 @@ function renderHourly(hourly) {
   $('hourlySection').hidden = !rows.length;
   $('hourly').replaceChildren(...rows.map((h, i) => {
     const sky = skyOf(h.code), night = !h.isDay && ['sun', 'part'].includes(sky);
-    return el('li', null, isWet(h) ? { class: 'wet' } : {}, el('small', i ? time(h.t) : 'עכשיו'), icon(night ? 'moon' : sky, SKIES[sky]), el('b', deg(h.temperatureC)), el('small', `${h.rainChance ?? 0}%`));
+    return el('li', null, isWet(h) ? { class: 'wet' } : {}, el('small', i ? time(h.t) : 'עכשיו'), icon(night ? 'moon' : sky, SKIES[sky]), el('b', deg(h.temperatureC)), withIcon('small', 'drop', `${h.rainChance ?? 0}%`));
   }));
 }
 
@@ -109,31 +112,31 @@ function renderAdvice(c, hourly) {
   if (feels === null) return;
   const raining = c.rainRateMmH > 0, rows = hourly.slice(raining ? 1 : 0, 48);
   const dry = (h) => h.isDay && h.rainChance < 30 && h.rainMm < 0.1;
-  const items = [['מה ללבוש', clothing(feels) + (raining ? ', ומטרייה' : '')]];
+  const items = [['shirt', 'מה ללבוש', clothing(feels) + (raining ? ', ומטרייה' : '')]];
   if (rows.length) {
-    items.push(['כביסה בחוץ', findWindow(rows, 4, dry) ?? 'לא ביומיים הקרובים.']);
-    items.push(['טיול', findWindow(rows, 2, (h) => dry(h) && h.feelsC >= 5 && h.feelsC <= 30 && h.gustKmh < 50) ?? 'עדיף להישאר בבית.']);
+    items.push(['laundry', 'כביסה בחוץ', findWindow(rows, 4, dry) ?? 'לא ביומיים הקרובים.']);
+    items.push(['hike', 'טיול', findWindow(rows, 2, (h) => dry(h) && h.feelsC >= 5 && h.feelsC <= 30 && h.gustKmh < 50) ?? 'עדיף להישאר בבית.']);
     const gust = Math.max(...rows.slice(0, 24).map((h) => h.gustKmh ?? 0));
-    if (gust >= 60) items.push(['מרפסת', `צפויים משבים עד ${Math.round(gust)} קמ"ש. כדאי להכניס עציצים.`]);
+    if (gust >= 60) items.push(['plant', 'מרפסת', `צפויים משבים עד ${Math.round(gust)} קמ"ש. כדאי להכניס עציצים.`]);
     const coldest = Math.min(...rows.slice(0, 24).map((h) => h.temperatureC));
-    if (coldest <= 2) items.push(['קרה', `צפויה ירידה עד ${deg(coldest)}. ייתכן קרח בכבישים.`]);
+    if (coldest <= 2) items.push(['frost', 'קרה', `צפויה ירידה עד ${deg(coldest)}. ייתכן קרח בכבישים.`]);
   }
-  $('advice').replaceChildren(...items.map(([name, value]) => el('div', null, {}, el('dt', name), el('dd', value))));
+  $('advice').replaceChildren(...items.map(([ic, name, value]) => el('div', null, {}, withIcon('dt', ic, name), el('dd', value))));
 }
 
 function renderMeasured(c, sun) {
   const mm = (v) => (v == null ? null : `${num(v)} מ"מ`);
   const trend = c?.pressureTrendHpa;
   const rows = [
-    ['קצב הגשם', c?.rainRateMmH == null ? null : c.rainRateMmH > 0 ? `${num(c.rainRateMmH)} מ"מ לשעה` : 'לא יורד'],
-    ['גשם ב-24 שעות', mm(c?.rain24hMm)], ['גשם החודש', mm(c?.rainMonthMm)], ['גשם השנה', mm(c?.rainYearMm)],
-    ['נקודת טל', c?.dewPointC == null ? null : `${num(c.dewPointC)}°`],
-    ['מגמת לחץ', trend == null ? null : trend >= 0.7 ? 'עולה' : trend <= -0.7 ? 'יורד' : 'יציב'],
-    ['מדד UV', c?.uvIndex == null ? null : num(c.uvIndex)],
-    ['זריחה', sun && time(sun.sunrise)], ['שקיעה', sun && time(sun.sunset)],
-  ].filter(([, v]) => v);
+    ['drop', 'קצב הגשם', c?.rainRateMmH == null ? null : c.rainRateMmH > 0 ? `${num(c.rainRateMmH)} מ"מ לשעה` : 'לא יורד'],
+    ['clock', 'גשם ב-24 שעות', mm(c?.rain24hMm)], ['calendar', 'גשם החודש', mm(c?.rainMonthMm)], ['chart', 'גשם השנה', mm(c?.rainYearMm)],
+    ['humid', 'נקודת טל', c?.dewPointC == null ? null : `${num(c.dewPointC)}°`],
+    ['trend', 'מגמת לחץ', trend == null ? null : trend >= 0.7 ? 'עולה' : trend <= -0.7 ? 'יורד' : 'יציב'],
+    ['uv', 'מדד UV', c?.uvIndex == null ? null : num(c.uvIndex)],
+    ['sunrise', 'זריחה', sun && time(sun.sunrise)], ['sunset', 'שקיעה', sun && time(sun.sunset)],
+  ].filter(([, , v]) => v);
   $('measuredSection').hidden = !rows.length;
-  $('measured').replaceChildren(...rows.map(([name, v]) => el('div', null, {}, el('dt', name), el('dd', v))));
+  $('measured').replaceChildren(...rows.map(([ic, name, v]) => el('div', null, {}, withIcon('dt', ic, name), el('dd', v))));
 }
 
 let ticker = 0;
@@ -141,10 +144,10 @@ function renderNews(news) {
   $('newsSection').hidden = !news.length;
   $('ticker').hidden = !news.length;
   $('news').replaceChildren(...news.slice(0, 5).map((n) => {
-    const li = el('li');
+    const li = el('li', null, {}, icon('news'));
     if (n.body) li.append(el('details', null, {}, el('summary', n.title), el('p', n.body)));
     else li.append(el('b', n.title));
-    li.append(el('small', ago(n.t)));
+    li.append(withIcon('small', 'clock', ago(n.t)));
     return li;
   }));
   clearInterval(ticker);
@@ -156,23 +159,23 @@ function renderNews(news) {
   popups(news);
 }
 function renderCommunity({ threads, photos }) {
-  $('threads').replaceChildren(...(threads.length ? threads.map((t) => el('li', null, {}, el('a', t.title, { href: `/forum?id=${t.id}` }), el('small', `${t.name}, ${t.replies} תגובות, ${ago(t.t)}`))) : [el('li', 'עוד אין דיונים. אפשר לפתוח את הראשון.')]));
+  $('threads').replaceChildren(...(threads.length ? threads.map((t) => el('li', null, {}, icon('chat'), el('a', t.title, { href: `/forum?id=${t.id}` }), el('small', `${t.name}, ${t.replies} תגובות, ${ago(t.t)}`))) : [el('li', 'עוד אין דיונים. אפשר לפתוח את הראשון.')]));
   $('photosSection').hidden = !photos.length;
-  $('photos').replaceChildren(...photos.map((p) => el('figure', null, {}, el('img', null, { src: `/photo/${p.id}`, alt: p.caption, loading: 'lazy' }), el('figcaption', p.caption))));
+  $('photos').replaceChildren(...photos.map((p) => el('figure', null, {}, el('img', null, { src: `/photo/${p.id}`, alt: p.caption, loading: 'lazy' }), withIcon('figcaption', 'camera', p.caption))));
 }
 
 // ---------- Charts ----------
 
 const CHARTS = [
-  { key: 'temperatureC', title: 'טמפרטורה', unit: '°C' },
-  { key: 'rainTodayMm', title: 'גשם מצטבר ביום', unit: 'מ"מ', zero: true },
-  { key: 'windKmh', title: 'מהירות רוח', unit: 'קמ"ש', zero: true },
-  { key: 'pressureHpa', title: 'לחץ אוויר', unit: 'hPa' },
+  { key: 'temperatureC', icon: 'temp', title: 'טמפרטורה', unit: '°C' },
+  { key: 'rainTodayMm', icon: 'drop', title: 'גשם מצטבר ביום', unit: 'מ"מ', zero: true },
+  { key: 'windKmh', icon: 'breeze', title: 'מהירות רוח', unit: 'קמ"ש', zero: true },
+  { key: 'pressureHpa', icon: 'gauge', title: 'לחץ אוויר', unit: 'hPa' },
 ];
 function chart(def, rows) {
   const points = rows.filter((r) => r[def.key] !== null).map((r) => ({ t: Date.parse(r.measuredAt), v: r[def.key] }));
   if (!points.length) return null;
-  const figure = el('figure'), caption = el('figcaption', def.title), readout = el('span');
+  const figure = el('figure'), caption = el('figcaption', null, {}, withIcon('b', def.icon, def.title)), readout = el('span');
   const last = points.at(-1);
   const show = (p) => { readout.textContent = `${num(p.v)} ${isolate(def.unit)} · ${hours > 24 ? stamp(p.t) : time(p.t)}`; };
   show(last);
@@ -203,7 +206,7 @@ function chart(def, rows) {
   const dot = svg('circle', { r: 4.5, fill: 'var(--series)', stroke: 'var(--surface)', 'stroke-width': 2 });
   const place = (p) => { dot.setAttribute('cx', x(p.t)); dot.setAttribute('cy', y(p.v)); };
   place(last);
-  plot.append(svg('path', { d: path, fill: 'none', stroke: 'var(--series)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }), hair, dot);
+  plot.append(svg('path', { d: path, fill: 'none', stroke: 'var(--series)', 'stroke-width': 3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }), hair, dot);
   let index = points.length - 1;
   const select = (i) => {
     index = Math.max(0, Math.min(points.length - 1, i));
@@ -242,7 +245,6 @@ async function loadCharts(measuredAt) {
   if (first) $('note').textContent = `הנתונים כאן מתחילים ב-${stamp(first)}. הגרפים יתמלאו עם הזמן.`;
 }
 
-let loaded = false;
 async function load() {
   let data;
   try { data = await api('/api/home'); } catch (err) {
@@ -257,8 +259,6 @@ async function load() {
   renderMeasured(data.current, data.sun);
   renderNews(data.news);
   renderCommunity(data);
-  if (!loaded) centerToday();
-  loaded = true;
   loadCharts(data.current?.measuredAt);
 }
 const buttons = document.querySelectorAll('[data-hours]');

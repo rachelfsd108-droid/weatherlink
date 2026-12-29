@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>פורום</title>
 <meta name="description" content="פורום מזג האוויר של ביתר עילית">
-<meta name="theme-color" content="#173f50">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="/img/logo.svg">
 <link rel="apple-touch-icon" href="/img/icon-192.png">
 <link rel="manifest" href="/app.webmanifest">
-<link rel="preload" href="/fonts/suez-one-hebrew-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/fredoka-hebrew-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -17,16 +17,16 @@
 <script src="/icons.js"></script>
 <script src="/base.js"></script>
 <main class="wrap">
-<div id="list"><h1>פורום</h1><p class="lead">שואלים, מדווחים ומספרים מה קורה בחוץ.</p><ul class="list" id="threads"></ul></div>
+<div id="list"><h1 data-ic="chat">פורום</h1><p class="lead">שואלים, מדווחים ומספרים מה קורה בחוץ.</p><ul class="list" id="threads"></ul></div>
 <article id="thread" hidden></article>
 <form class="form" id="form">
-  <h2 id="formTitle">פתיחת דיון חדש</h2>
-  <label>שם<input id="name" maxlength="30" autocomplete="nickname" required></label>
-  <label id="titleRow">נושא<input id="title" maxlength="90" required></label>
-  <label>הודעה<textarea id="body" rows="5" maxlength="2000" required></textarea></label>
+  <h2 id="formTitle" data-ic="pencil">פתיחת דיון חדש</h2>
+  <label><span data-ic="user">שם</span><input id="name" maxlength="30" autocomplete="nickname" required></label>
+  <label id="titleRow"><span data-ic="tag">נושא</span><input id="title" maxlength="90" required></label>
+  <label><span data-ic="chat">הודעה</span><textarea id="body" rows="5" maxlength="2000" required></textarea></label>
   <label class="trap" aria-hidden="true">אתר<input id="website" tabindex="-1" autocomplete="off"></label>
-  <p class="lead">ההודעה תופיע באתר אחרי שהמנהל יאשר אותה. לא כדאי לכתוב כאן כתובת או טלפון.</p>
-  <button class="btn" type="submit">שליחה לאישור</button>
+  <p class="lead" data-ic="info">ההודעה תופיע באתר אחרי שהמנהל יאשר אותה. לא כדאי לכתוב כאן כתובת או טלפון.</p>
+  <button class="btn" type="submit" data-ic="send">שליחה לאישור</button>
   <p id="status" role="status"></p>
 </form>
 </main>
