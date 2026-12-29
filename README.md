@@ -20,6 +20,8 @@
    - `WEATHERLINK_API_SECRET`
    - `ADMIN_PASSWORD`, סיסמת המנהל, 12 תווים לפחות
    - `WEATHERLINK_STATION_ID`, רק אם יש כמה תחנות בחשבון
+   - לתזכורות בוואטסאפ (CallMeBot): `WHATSAPP_PHONE`, `WHATSAPP_APIKEY`
+   - לתזכורות במייל (Resend): `RESEND_API_KEY`, `MANAGER_EMAIL`
 3. המדידות מתחילות להיאסף בתוך חמש דקות.
 
 מכאן והלאה כל שינוי במאגר עולה לאתר לבד.
@@ -29,6 +31,7 @@
 - `public/`: הדפים, העיצוב והלוגו
 - `core.mjs`: כל הלוגיקה, זהה במחשב ובענן
 - `worker.mjs`: הפעלה ב-Cloudflare. `server.mjs`, `sqlite.mjs`: הפעלה במחשב
+- `notify.mjs`: תזכורות לחזאי בוואטסאפ ובמייל
 - `weatherlink.mjs`, `forecast.mjs`: חיבור לתחנה ולתחזית הממוחשבת
 
 שם האתר מופיע ב-`public/base.js`, ב-`public/app.webmanifest` ובקובץ הזה.

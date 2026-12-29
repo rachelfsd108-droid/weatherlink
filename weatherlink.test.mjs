@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toRows } from './forecast.mjs';
-import { collect, dayOf, handle } from './core.mjs';
+import { collect, dayOf, handle, remind } from './core.mjs';
+import { dueNow, isRest } from './notify.mjs';
 import { openDb } from './sqlite.mjs';
 import { createClient, toMetric } from './weatherlink.mjs';
 
@@ -171,4 +172,44 @@ test('photos: only a real JPEG is stored and served', async () => {
   const { res } = await call('/photo/1');
   assert.equal(res.headers.get('content-type'), 'image/jpeg');
   assert.equal((await res.arrayBuffer()).byteLength, 4);
+});
+
+test('reminders: Shabbat and holidays are silent, and their eve moves to midday', () => {
+  for (const day of ['2027-01-02', '2026-09-13', '2026-09-21', '2027-04-22', '2027-06-11']) assert.ok(isRest(day), day);
+  assert.ok(!isRest('2026-12-29'));
+  const at = (iso) => dueNow(Date.parse(iso), iso.slice(0, 10));
+  assert.deepEqual(at('2026-12-29T15:00:00Z'), { stage: 'early', days: ['2026-12-30'], deadline: '20:00' });
+  assert.equal(at('2026-12-29T17:45:00Z').stage, 'last');
+  assert.equal(at('2026-12-29T18:00:00Z').stage, 'auto');
+  assert.equal(at('2026-12-29T16:00:00Z'), null);
+  assert.equal(at('2027-01-01T18:00:00Z'), null);
+  assert.deepEqual(at('2027-01-01T09:45:00Z'), { stage: 'last', days: ['2027-01-02', '2027-01-03'], deadline: '12:00' });
+  assert.equal(at('2027-01-02T18:00:00Z'), null);
+});
+
+test('reminders: once per channel, a failed one is retried, and a filled day is left alone', async () => {
+  const { env, call, login } = site();
+  const calls = [];
+  let mailStatus = 500;
+  Object.assign(env, { WHATSAPP_PHONE: '1', WHATSAPP_APIKEY: 'k', RESEND_API_KEY: 'r', MANAGER_EMAIL: 'a@example.com', fetchImpl: async (url) => {
+    const { hostname } = new URL(url);
+    calls.push(hostname);
+    return new Response('', { status: hostname.includes('resend') ? mailStatus : 200 });
+  } });
+  const t = Date.parse('2026-12-29T15:00:00Z');
+  await remind(env, t);
+  mailStatus = 200;
+  await remind(env, t + 300_000);
+  await remind(env, t + 600_000);
+  assert.deepEqual(calls.sort(), ['api.callmebot.com', 'api.resend.com', 'api.resend.com']);
+  const cookie = await login();
+  await call('/api/admin/forecast', { body: { days: [{ day: '2026-12-30', maxC: 14, minC: 7, icon: 'sun' }] }, cookie });
+  await remind(env, Date.parse('2026-12-29T17:45:00Z'));
+  assert.equal(calls.length, 3);
+  const { reminders } = (await call('/api/admin/state', { cookie })).data;
+  assert.deepEqual(reminders, { on: true, deadline: '20:00', hoursBefore: 3, channels: { whatsapp: true, mail: true } });
+  assert.equal((await call('/api/admin/reminders', { body: { on: true, deadline: '25:00', hoursBefore: 3 }, cookie })).status, 400);
+  assert.equal((await call('/api/admin/reminders', { body: { on: false, deadline: '19:00', hoursBefore: 2 }, cookie })).status, 200);
+  await remind(env, Date.parse('2026-12-30T15:00:00Z'));
+  assert.equal(calls.length, 3);
 });

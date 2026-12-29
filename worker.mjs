@@ -1,7 +1,8 @@
 // Runs the site on Cloudflare. Pages in public/ are served directly; this handles /api, /photo and the 5-minute poll.
-import { collect, handle } from './core.mjs';
+import { collect, handle, remind } from './core.mjs';
 
-const NAMES = ['WEATHERLINK_API_KEY', 'WEATHERLINK_API_SECRET', 'WEATHERLINK_STATION_ID', 'FORECAST_LAT', 'FORECAST_LON', 'ADMIN_PASSWORD'];
+const NAMES = ['WEATHERLINK_API_KEY', 'WEATHERLINK_API_SECRET', 'WEATHERLINK_STATION_ID', 'FORECAST_LAT', 'FORECAST_LON', 'ADMIN_PASSWORD',
+  'WHATSAPP_PHONE', 'WHATSAPP_APIKEY', 'RESEND_API_KEY', 'MANAGER_EMAIL', 'MAIL_FROM'];
 const setup = (env) => ({ db: env.DB, ...Object.fromEntries(NAMES.map((n) => [n, env[n]])) });
 
 export default {
@@ -11,5 +12,6 @@ export default {
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil(collect(setup(env)));
+    ctx.waitUntil(remind(setup(env)));
   },
 };

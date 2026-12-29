@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildCharts, collect, ensureSchema, handle, saveReading } from './core.mjs';
+import { buildCharts, collect, ensureSchema, handle, remind, saveReading } from './core.mjs';
 import { openDb } from './sqlite.mjs';
 
 const local = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -67,6 +67,7 @@ async function importOld() {
 
 async function poll() {
   try { await collect(env); } catch (err) { console.error(err.message); }
+  try { await remind(env); } catch (err) { console.error(err.message); }
   setTimeout(poll, POLL_MS);
 }
 

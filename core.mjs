@@ -2,6 +2,7 @@
 import { Buffer } from 'node:buffer';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { fetchForecast } from './forecast.mjs';
+import { DEFAULTS, channelsReady, compose, dueNow, send } from './notify.mjs';
 import { createClient, toMetric } from './weatherlink.mjs';
 
 const HOUR = 3_600_000;
@@ -114,6 +115,26 @@ export async function collect(env, now = Date.now()) {
       console.error(`Forecast: ${err.message}`);
     }
   }
+}
+
+// Runs with every collection. Each reminder goes out once per channel; a failed one is retried while its time lasts.
+export async function remind(env, now = Date.now()) {
+  const { db } = env;
+  await ensureSchema(db);
+  const kv = await getKv(db, 'reminders', 'reminded');
+  const settings = { ...DEFAULTS, ...kv.reminders?.value };
+  const today = dayOf(now);
+  const due = dueNow(now, today, settings);
+  if (!due) return;
+  const key = `${today}|${due.stage}`;
+  const done = kv.reminded?.value.key === key ? kv.reminded.value.done : [];
+  const filled = new Set((await db.prepare('SELECT day FROM forecasts WHERE day > ?').bind(today).all()).results.map((f) => f.day));
+  const missing = due.days.filter((d) => !filled.has(d));
+  if (!missing.length) return;
+  const sent = await send(env, compose(due, missing, settings.link), done);
+  const ok = Object.keys(sent).filter((n) => sent[n]);
+  for (const n of Object.keys(sent)) if (!sent[n]) console.error(`Reminder failed: ${n}`);
+  if (ok.length) await putKv(db, 'reminded', { key, done: [...done, ...ok] }, now);
 }
 export { buildCharts };
 
@@ -247,10 +268,11 @@ const GET = {
 };
 
 const ADMIN_GET = {
-  '/api/admin/state': async ({ db }, url, ctx) => {
+  '/api/admin/state': async (env, url, ctx) => {
+    const { db } = env;
     const today = dayOf(ctx.now);
     const [kv, own, pending, approved, news, photos] = await Promise.all([
-      getKv(db, 'forecast', 'message', 'status'),
+      getKv(db, 'forecast', 'message', 'status', 'reminders'),
       rows(db.prepare('SELECT * FROM forecasts WHERE day >= ? ORDER BY day LIMIT 7').bind(today)),
       rows(db.prepare('SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent WHERE p.ok = 0 ORDER BY p.t LIMIT 100')),
       rows(db.prepare('SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent WHERE p.ok = 1 ORDER BY p.t DESC LIMIT 50')),
@@ -263,7 +285,8 @@ const ADMIN_GET = {
       return { day, own: own.find((f) => f.day === day) ?? null, model: model[day] ? { minC: model[day].minC, maxC: model[day].maxC, code: model[day].code } : null };
     });
     const message = kv.message?.value;
-    return json({ days, pending, approved, news, photos, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
+    const { on, deadline, hoursBefore } = { ...DEFAULTS, ...kv.reminders?.value };
+    return json({ reminders: { on, deadline, hoursBefore, channels: channelsReady(env) }, days, pending, approved, news, photos, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
   },
 };
 
@@ -331,6 +354,20 @@ const ADMIN_POST = {
       await putKv(db, 'message', { title: text(body.title, 80, 'כותרת'), text: text(body.text, 600, 'טקסט'), at: ctx.now, until: ctx.now + body.hours * HOUR }, ctx.now);
     }
     return json({ ok: true });
+  },
+  '/api/admin/reminders': async ({ db }, body, ctx, request) => {
+    if (typeof body.deadline !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(body.deadline) || body.deadline < '07:00') throw new Refused('צריך לבחור שעה בין 07:00 ל-23:59.');
+    if (![1, 2, 3, 4, 5, 6].includes(body.hoursBefore)) throw new Refused('אפשר לבחור תזכורת בין שעה לשש שעות מראש.');
+    await putKv(db, 'reminders', { on: Boolean(body.on), deadline: body.deadline, hoursBefore: body.hoursBefore, link: `${new URL(request.url).origin}/admin` }, ctx.now);
+    return json({ ok: true });
+  },
+  '/api/admin/reminders-test': async (env, body, ctx) => {
+    if (!Object.values(channelsReady(env)).some(Boolean)) throw new Refused('עוד לא הוגדרו וואטסאפ או מייל בשרת.');
+    // The test uses the same free services, so it is limited too.
+    const last = (await getKv(env.db, 'remindersTest')).remindersTest;
+    if (last && ctx.now - last.t < 60_000) throw new Refused('אפשר לשלוח ניסיון פעם בדקה.', 429);
+    await putKv(env.db, 'remindersTest', 1, ctx.now);
+    return json({ sent: await send(env, { subject: 'ניסיון מאתר מזג האוויר', text: 'זו הודעת ניסיון. התזכורות פועלות.' }) });
   },
   '/api/admin/news': async ({ db }, body, ctx) => {
     await db.prepare('INSERT INTO news (title, body, pop, t) VALUES (?, ?, ?, ?)').bind(text(body.title, 120, 'כותרת'), text(body.body, 3000, 'תוכן', false), body.pop ? 1 : 0, ctx.now).run();
