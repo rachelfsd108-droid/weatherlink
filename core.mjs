@@ -199,13 +199,25 @@ function modelDays(forecast) {
   return Object.fromEntries((forecast?.daily ?? []).map((d) => [dayOf(d.t), d]));
 }
 
+const SKY_NAMES = { sun: 'בהיר', part: 'מעונן חלקית', cloud: 'מעונן', rain: 'גשם', storm: 'סופת רעמים', snow: 'שלג', fog: 'ערפל', wind: 'רוחות חזקות', dust: 'אובך' };
+// The same WMO table as skyOf in public/base.js.
+const skyOf = (code) => (code == null ? 'part' : code === 0 ? 'sun' : code <= 2 ? 'part' : code === 3 ? 'cloud' : code <= 48 ? 'fog' : code <= 67 ? 'rain' : code <= 77 ? 'snow' : code <= 82 ? 'rain' : code <= 86 ? 'snow' : 'storm');
+// One shape for every day. Visitors never see whether a day was written or computed; only the admin page tells.
+function publicDay(day, own, model) {
+  const icon = own?.icon ?? skyOf(model.code), wet = ['rain', 'storm', 'snow'].includes(icon);
+  const { minC, maxC } = own ?? model;
+  // A computed chance of rain would contradict a dry day that was written by hand.
+  const agrees = model && (!own || wet || model.rainChance < 30);
+  return { day, minC: Math.round(minC), maxC: Math.round(maxC), icon, text: own?.text || SKY_NAMES[icon], rainMm: agrees ? model.rainMm : null, rainChance: agrees ? model.rainChance : null };
+}
+
 async function home(env, now) {
   const { db } = env;
   const today = dayOf(now);
   const [kv, last, past, own, news, photos, threads] = await Promise.all([
     getKv(db, 'status', 'forecast', 'message'),
     db.prepare('SELECT data FROM readings ORDER BY t DESC LIMIT 1').first(),
-    rows(db.prepare('SELECT d.*, f.maxC AS saidMax, f.minC AS saidMin, f.icon AS saidIcon FROM days d LEFT JOIN forecasts f ON f.day = d.day WHERE d.day >= ? AND d.day <= ? ORDER BY d.day').bind(addDays(today, -3), today)),
+    rows(db.prepare('SELECT * FROM days WHERE day >= ? AND day <= ? ORDER BY day').bind(addDays(today, -3), today)),
     rows(db.prepare('SELECT * FROM forecasts WHERE day >= ? ORDER BY day LIMIT 7').bind(today)),
     rows(db.prepare(NEWS)),
     rows(db.prepare(PHOTOS).bind(3)),
@@ -218,8 +230,7 @@ async function home(env, now) {
   const ahead = [];
   for (let i = 0; i < 7; i++) {
     const day = addDays(today, i);
-    if (mine[day]) ahead.push({ ...mine[day], by: 'forecaster' });
-    else if (model[day]) ahead.push({ day, minC: model[day].minC, maxC: model[day].maxC, code: model[day].code, rainMm: model[day].rainMm, rainChance: model[day].rainChance, by: 'model' });
+    if (mine[day] || model[day]) ahead.push(publicDay(day, mine[day], model[day]));
   }
   const message = kv.message?.value;
   return {
@@ -251,7 +262,7 @@ const GET = {
     const month = url.searchParams.get('month') ?? today.slice(0, 7);
     if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(month)) throw new Refused('חודש לא תקין.');
     const [days, first] = await Promise.all([
-      rows(db.prepare('SELECT d.*, f.maxC AS saidMax, f.minC AS saidMin, f.icon AS saidIcon, f.text AS saidText FROM days d LEFT JOIN forecasts f ON f.day = d.day WHERE d.day >= ? AND d.day <= ? ORDER BY d.day DESC').bind(`${month}-01`, `${month}-31`)),
+      rows(db.prepare('SELECT * FROM days WHERE day >= ? AND day <= ? ORDER BY day DESC').bind(`${month}-01`, `${month}-31`)),
       db.prepare('SELECT MIN(day) AS day FROM days').first(),
     ]);
     return json({ month, today, first: first?.day ?? null, days });
@@ -271,13 +282,14 @@ const ADMIN_GET = {
   '/api/admin/state': async (env, url, ctx) => {
     const { db } = env;
     const today = dayOf(ctx.now);
-    const [kv, own, pending, approved, news, photos] = await Promise.all([
+    const [kv, own, pending, approved, news, photos, compare] = await Promise.all([
       getKv(db, 'forecast', 'message', 'status', 'reminders'),
       rows(db.prepare('SELECT * FROM forecasts WHERE day >= ? ORDER BY day LIMIT 7').bind(today)),
       rows(db.prepare('SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent WHERE p.ok = 0 ORDER BY p.t LIMIT 100')),
       rows(db.prepare('SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent WHERE p.ok = 1 ORDER BY p.t DESC LIMIT 50')),
       rows(db.prepare(NEWS)),
       rows(db.prepare(PHOTOS).bind(60)),
+      rows(db.prepare('SELECT d.*, f.maxC AS saidMax, f.minC AS saidMin, f.icon AS saidIcon, f.text AS saidText FROM days d LEFT JOIN forecasts f ON f.day = d.day WHERE d.day >= ? AND d.day <= ? ORDER BY d.day DESC').bind(addDays(today, -30), addDays(today, -1))),
     ]);
     const model = modelDays(kv.forecast?.value);
     const days = Array.from({ length: 7 }, (_, i) => {
@@ -286,7 +298,7 @@ const ADMIN_GET = {
     });
     const message = kv.message?.value;
     const { on, deadline, hoursBefore } = { ...DEFAULTS, ...kv.reminders?.value };
-    return json({ reminders: { on, deadline, hoursBefore, channels: channelsReady(env) }, days, pending, approved, news, photos, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
+    return json({ reminders: { on, deadline, hoursBefore, channels: channelsReady(env) }, days, compare, pending, approved, news, photos, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
   },
 };
 

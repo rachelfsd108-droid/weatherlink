@@ -115,7 +115,10 @@ test('the forecaster replaces the computed forecast, and only today onward', asy
   const entry = { day, maxC: 15, minC: 6, icon: 'sun', text: 'נעים' };
   assert.equal((await call('/api/admin/forecast', { body: { days: [entry] }, cookie })).status, 200);
   const { ahead } = (await call('/api/home')).data;
-  assert.deepEqual(ahead.map((d) => d.by), ['model', 'forecaster', 'model', 'model', 'model', 'model', 'model']);
+  // Visitors must not be able to tell a written day from a computed one.
+  assert.equal(ahead.length, 7);
+  assert.deepEqual(new Set(ahead.map((d) => Object.keys(d).join())).size, 1);
+  assert.ok(ahead.every((d) => !('by' in d) && !('code' in d) && d.text));
   assert.equal(ahead[1].maxC, 15);
   assert.equal((await call('/api/admin/forecast', { body: { days: [{ ...entry, day: '2026-12-28' }] }, cookie })).status, 400);
   assert.equal((await call('/api/admin/forecast', { body: { days: [{ ...entry, minC: 20 }] }, cookie })).status, 400);

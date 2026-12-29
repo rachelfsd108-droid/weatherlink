@@ -14,39 +14,53 @@ async function act(path, body, done) {
     return false;
   }
 }
-const button = (label, run) => { const b = el('button', label, { type: 'button' }); b.addEventListener('click', run); return b; };
+const button = (ic, label, run) => { const b = withIcon('button', ic, label, { type: 'button' }); b.addEventListener('click', run); return b; };
 // Deleting takes a second click, because it cannot be undone.
 function deleteButton(run) {
-  const b = button('מחיקה', () => {
+  const b = button('trash', 'מחיקה', () => {
     if (b.dataset.sure) return run();
     b.dataset.sure = '1';
-    b.textContent = 'למחוק לתמיד?';
-    setTimeout(() => { delete b.dataset.sure; b.textContent = 'מחיקה'; }, 4_000);
+    b.lastChild.data = 'למחוק לתמיד?';
+    setTimeout(() => { delete b.dataset.sure; b.lastChild.data = 'מחיקה'; }, 4_000);
   });
   return b;
 }
 
 function dayRow({ day, own, model }, i) {
-  const field = (label, node) => el('label', label, {}, node);
+  const field = (ic, label, node) => el('label', null, {}, withIcon('span', ic, label), node);
   const number = (key) => el('input', null, { type: 'number', min: -20, max: 55, step: 1, 'data-k': key, value: own ? own[key] : '', placeholder: model ? Math.round(model[key]) : '' });
   const select = el('select', null, { 'data-k': 'icon' }, ...Object.entries(SKIES).map(([k, name]) => el('option', name, { value: k })));
   select.value = own?.icon ?? skyOf(model?.code);
-  return el('div', null, { class: 'editDay', 'data-i': i }, el('b', `${i ? weekday(day) : 'היום'} ${shortDate(noon(day))}`),
-    field('יום', number('maxC')), field('לילה', number('minC')), field('שמיים', select), field('תיאור קצר', el('input', null, { maxlength: 80, 'data-k': 'text', value: own?.text ?? '' })));
+  const source = own ? withIcon('small', 'user', 'החזאי') : withIcon('small', 'computer', model ? 'ממוחשב' : 'אין תחזית');
+  return el('div', null, { class: 'editDay', 'data-i': i }, el('b', `${i ? weekday(day) : 'היום'} ${shortDate(noon(day))}`, {}, source),
+    field('sun', 'יום', number('maxC')), field('moon', 'לילה', number('minC')), field('part', 'שמיים', select), field('pencil', 'תיאור קצר', el('input', null, { maxlength: 80, 'data-k': 'text', value: own?.text ?? '' })));
 }
 function postRow(p, pending) {
   const actions = el('div', null, { class: 'row' });
-  if (pending) actions.append(button('אישור', () => act('post-approve', { id: p.id }, 'ההודעה פורסמה.')));
+  if (pending) actions.append(button('ok', 'אישור', () => act('post-approve', { id: p.id }, 'ההודעה פורסמה.')));
   actions.append(deleteButton(() => act('post-delete', { id: p.id }, 'ההודעה נמחקה.')));
   return el('li', null, {}, el('b', p.parent ? `תגובה ל: ${p.thread ?? 'דיון שנמחק'}` : p.title), el('small', `${p.name}, ${ago(p.t)}`), el('p', p.body), actions);
+}
+// Only here does the site tell the written forecast from the computed one.
+function renderCompare(rows) {
+  const said = rows.filter((d) => d.saidMax !== null);
+  // Only full days are fair to compare.
+  const judged = said.filter((d) => d.maxC !== null && d.n >= 48);
+  const miss = judged.reduce((sum, d) => sum + Math.abs(d.saidMax - d.maxC), 0) / judged.length;
+  $('miss').textContent = `30 הימים האחרונים. ${judged.length ? `סטייה ממוצעת של ${num(miss)} מעלות בחום היום.` : 'עוד אין ימים להשוואה.'}`;
+  const head = el('tr', null, {}, ...[['calendar', 'יום'], ['user', 'החזאי אמר'], ['temp', 'נמדד'], ['now', 'תיאור']].map(([ic, h]) => withIcon('th', ic, h, { scope: 'col' })));
+  $('compare').replaceChildren(...(said.length ? [head] : []), ...said.map((d) => el('tr', null, {}, el('th', `${weekday(d.day)} ${shortDate(noon(d.day))}`, { scope: 'row' }),
+    el('td', range(d.saidMax, d.saidMin)), el('td', range(d.maxC, d.minC)), withIcon('td', d.saidIcon, d.saidText || SKIES[d.saidIcon]))));
 }
 const none = (text) => el('li', text);
 
 async function load() {
   const s = await api('/api/admin/state');
   $('login').hidden = true;
+  try { localStorage.setItem('manager', '1'); } catch { /* storage is off */ }
   $('panel').hidden = false;
   days = s.days;
+  renderCompare(s.compare);
   // Keep a forecast that is being typed.
   if (!$('editDays').contains(document.activeElement) && !$('forecast').dataset.dirty) $('editDays').replaceChildren(...days.map(dayRow));
   if (!$('reminders').contains(document.activeElement) && !$('reminders').dataset.dirty) {
@@ -60,7 +74,7 @@ async function load() {
   $('pending').replaceChildren(...(s.pending.length ? s.pending.map((p) => postRow(p, true)) : [none('אין הודעות שמחכות.')]));
   $('approved').replaceChildren(...(s.approved.length ? s.approved.map((p) => postRow(p, false)) : [none('עוד לא פורסמו הודעות.')]));
   $('newsList').replaceChildren(...s.news.map((n) => el('li', null, {}, el('b', n.title), el('small', `${ago(n.t)}${n.pop ? ', קופצת באתר' : ''}`), el('div', null, { class: 'row' }, deleteButton(() => act('news-delete', { id: n.id }, 'החדשה נמחקה.'))))));
-  $('photoList').replaceChildren(...s.photos.map((p) => el('figure', null, {}, el('img', null, { src: `/photo/${p.id}`, alt: p.caption, loading: 'lazy' }), el('figcaption', p.caption), deleteButton(() => act('photo-delete', { id: p.id }, 'התמונה נמחקה.')))));
+  $('photoList').replaceChildren(...s.photos.map((p) => el('figure', null, {}, el('img', null, { src: `/photo/${p.id}`, alt: p.caption, loading: 'lazy' }), withIcon('figcaption', 'camera', p.caption), deleteButton(() => act('photo-delete', { id: p.id }, 'התמונה נמחקה.')))));
   if (s.message && !$('mTitle').value && !$('mText').value) { $('mTitle').value = s.message.title; $('mText').value = s.message.text; }
 }
 function showLogin() { $('panel').hidden = true; $('login').hidden = false; }
@@ -74,7 +88,7 @@ $('login').addEventListener('submit', async (e) => {
     await load();
   } catch (err) { say(err.message); }
 });
-$('logout').addEventListener('click', async () => { await api('/api/logout', {}).catch(() => {}); location.reload(); });
+$('logout').addEventListener('click', async () => { await api('/api/logout', {}).catch(() => {}); try { localStorage.removeItem('manager'); } catch { /* storage is off */ } location.reload(); });
 
 $('forecast').addEventListener('input', () => { $('forecast').dataset.dirty = '1'; });
 $('forecast').addEventListener('submit', async (e) => {

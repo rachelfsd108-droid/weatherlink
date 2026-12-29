@@ -7,6 +7,8 @@
   "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "404-page", "run_worker_first": ["/api/*", "/photo/*"] },
   // Cloudflare creates the database on the first deploy.
   "d1_databases": [{ "binding": "DB", "database_name": "weatherlink" }],
+  // Pull request previews show the pages only: no database, so they never touch the live data.
+  "previews": {},
   "triggers": { "crons": ["*/5 * * * *"] },
   // Settings typed in the Cloudflare dashboard survive a deploy.
   "keep_vars": true,

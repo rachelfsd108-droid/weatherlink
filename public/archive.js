@@ -12,19 +12,14 @@ async function load() {
   $('prev').disabled = !first || month <= first.slice(0, 7);
   $('status').textContent = days.length ? 'כוכבית מסמנת יום שנמדד רק בחלקו.' : 'אין מדידות בחודש הזה.';
   const vals = (k) => days.map((d) => d[k]).filter((v) => v !== null);
-  // Only full past days are fair to compare with the forecast.
-  const judged = days.filter((d) => d.saidMax !== null && d.maxC !== null && d.day < today && d.n >= 48);
-  const miss = judged.reduce((s, d) => s + Math.abs(d.saidMax - d.maxC), 0) / judged.length;
   $('summary').replaceChildren(...(days.length ? [
-    ['הכי חם', deg(Math.max(...vals('maxC')))], ['הכי קר', deg(Math.min(...vals('minC')))],
-    ['סך הגשם', `${num(vals('rainMm').reduce((a, b) => a + b, 0))} מ"מ`], ['המשב החזק', `${num(Math.max(...vals('gustKmh')), 0)} קמ"ש`],
-    ['סטיית החזאי', judged.length ? `${num(miss)}° בממוצע` : 'עוד אין'],
-  ] : []).map(([k, v]) => el('div', null, {}, el('span', k), el('b', v))));
-  const head = el('tr', null, {}, ...['יום', 'נמדד: יום / לילה', 'גשם', 'משב חזק', 'החזאי אמר', 'תיאור'].map((h) => el('th', h, { scope: 'col' })));
+    ['uv', 'הכי חם', deg(Math.max(...vals('maxC')))], ['frost', 'הכי קר', deg(Math.min(...vals('minC')))],
+    ['drop', 'סך הגשם', `${num(vals('rainMm').reduce((a, b) => a + b, 0))} מ"מ`], ['gust', 'המשב החזק', `${num(Math.max(...vals('gustKmh')), 0)} קמ"ש`],
+  ] : []).map(([ic, k, v]) => el('div', null, {}, icon(ic), el('span', k), el('b', v))));
+  const head = el('tr', null, {}, ...[['calendar', 'יום'], ['temp', 'נמדד: יום / לילה'], ['drop', 'גשם'], ['gust', 'משב חזק']].map(([ic, h]) => withIcon('th', ic, h, { scope: 'col' })));
   $('table').replaceChildren(...(days.length ? [head] : []), ...days.map((d) => el('tr', null, {},
     el('th', `${weekday(d.day)} ${shortDate(noon(d.day))}${d.n < 48 ? ' *' : ''}`, { scope: 'row' }, el('small', hebrewDate(noon(d.day)))),
-    el('td', range(d.maxC, d.minC)), el('td', d.rainMm === null ? '–' : `${num(d.rainMm)} מ"מ`), el('td', d.gustKmh === null ? '–' : `${num(d.gustKmh, 0)} קמ"ש`),
-    el('td', d.saidMax === null ? '–' : range(d.saidMax, d.saidMin)), el('td', d.saidIcon ? d.saidText || SKIES[d.saidIcon] : ''))));
+    el('td', range(d.maxC, d.minC)), el('td', d.rainMm === null ? '–' : `${num(d.rainMm)} מ"מ`), el('td', d.gustKmh === null ? '–' : `${num(d.gustKmh, 0)} קמ"ש`))));
 }
 $('prev').addEventListener('click', () => { month = shift(month, -1); load(); });
 $('next').addEventListener('click', () => { month = shift(month, 1); load(); });

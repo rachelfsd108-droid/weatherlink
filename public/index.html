@@ -4,57 +4,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title></title>
-<meta name="description" content="מזג האוויר בביתר עילית: מדידות חיות מהתחנה, תחזית החזאי, ארכיון, תמונות ופורום">
-<meta name="theme-color" content="#173f50">
+<meta name="description" content="מזג האוויר בביתר עילית: מדידות חיות מהתחנה, תחזית, ארכיון, תמונות ופורום">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="/img/logo.svg">
-<link rel="apple-touch-icon" href="/img/icon-192.png">
+<link rel="apple-touch-icon" href="/img/icon-mask.png">
 <link rel="manifest" href="/app.webmanifest">
-<link rel="preload" href="/fonts/suez-one-hebrew-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/fredoka-hebrew-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <div class="alert" id="alert" role="status" hidden><div class="wrap" id="alertText"></div></div>
-<div class="sky" id="sky" data-sky="grey">
+<div class="head"><div class="wrap"><header id="header"></header></div></div>
+<div class="sky" id="sky" data-sky="grey" data-clouds="1">
   <div class="drops" id="drops" hidden></div>
   <div class="wrap">
-    <header id="header"></header>
-    <div class="ticker" id="ticker" hidden><b>חדשות</b><span id="tick"></span></div>
+    <div class="ticker" id="ticker" hidden><b data-ic="news">חדשות</b><span id="tick"></span></div>
     <div class="now">
-      <div><div class="temp" id="temp">–</div><p id="meta">טוען נתונים…</p></div>
-      <div><h1 id="headline">מזג האוויר בביתר עילית</h1><p class="say" id="say"></p><p class="by" id="by"></p></div>
+      <div class="words"><h1 id="headline">מזג האוויר בביתר עילית</h1><p class="say" id="say"></p><p class="by" id="by"></p><p class="meta" data-ic="temp"><span id="meta">טוען נתונים…</span></p></div>
+      <svg class="dial" id="dial" viewBox="14 14 452 222" role="img" aria-label="טמפרטורה">
+        <defs><linearGradient id="d-arc" x1="0" x2="1"><stop offset="0" stop-color="#0b3a82"/><stop offset=".5" stop-color="#1187dc"/><stop offset="1" stop-color="#5fd0ff"/></linearGradient><radialGradient id="d-sun" cx=".5" cy="1" r="1"><stop offset="0" stop-color="#ffe873"/><stop offset="1" stop-color="#fcb81f"/></radialGradient></defs>
+        <path d="M35 236a205 205 0 0 1 410 0" fill="none" stroke="url(#d-arc)" stroke-width="13"/>
+        <path class="ticks" d="M65.0 179.1L55.5 176.1M91.1 127.8L83.1 122.0M131.8 87.1L126.0 79.1M183.1 61.0L180.1 51.5M240.0 52.0L240.0 42.0M296.9 61.0L299.9 51.5M348.2 87.1L354.0 79.1M388.9 127.8L396.9 122.0M415.0 179.1L424.5 176.1"/><g class="nums"><text x="79.3" y="188.8">0</text><text x="140.7" y="104.3">10</text><text x="240.0" y="72.0">20</text><text x="339.3" y="104.3">30</text><text x="400.7" y="188.8">40</text></g>
+        <path class="rays" d="M122.3 227.8L91.8 212.5L125.5 207.5zM130.6 191.8L106.3 167.9L139.9 173.5zM149.6 160.2L133.9 129.9L164.2 145.6zM177.5 135.9L171.9 102.3L195.8 126.6zM211.5 121.5L216.5 87.8L231.8 118.3zM248.2 118.3L263.5 87.8L268.5 121.5zM284.2 126.6L308.1 102.3L302.5 135.9zM315.8 145.6L346.1 129.9L330.4 160.2zM340.1 173.5L373.7 167.9L349.4 191.8zM354.5 207.5L388.2 212.5L357.7 227.8z"/><path class="disc" d="M130 236a110 110 0 0 1 220 0z"/>
+        <g class="stars"><path d="M118 118v14M111 125h14M282 78v12M276 84h12M168 78v8M164 82h8"/></g>
+        <path class="cloud" d="M334 236a25 25 0 0 1 4-50 38 38 0 0 1 72-10 31 31 0 0 1 12 60z"/>
+        <g id="needle"><path d="M240 20V54"/></g>
+        <text class="temp" id="temp" x="226" y="214">–</text>
+      </svg>
     </div>
   </div>
-  <svg class="hills" viewBox="0 0 1200 190" preserveAspectRatio="none" aria-hidden="true"><path class="h1" d="M0 80C180 20 300 90 470 60S800 10 960 50s180 20 240 0v140H0z"/><path class="h2" d="M0 120C160 70 330 130 520 95s330-20 680 10v85H0z"/><path class="h3" d="M0 160c240-60 480 0 700-32s380-8 500 12v50H0z"/></svg>
-  <svg class="town" viewBox="630 55 230 66" aria-hidden="true"><path fill="#d8dfd8" d="M640 121V81h22V69h26v18h18V62h24v30h20V74h28v20h22V80h24v41z"/><path fill="#f4a640" d="M650 86h5v6h-5zM673 76h5v6h-5zM716 70h5v6h-5zM762 80h5v6h-5zM812 87h5v6h-5z"/></svg>
+</div>
+<div class="water">
+  <svg class="waves" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path fill="#1187dc" d="M0 0H1200V22C1050 58 900 0 720 22S420 52 280 26 90 14 0 34z"/><path fill="#5fd0ff" d="M0 0H1200V8C1040 34 880-4 700 10S400 32 260 12 80 6 0 16z"/></svg>
+  <div class="wrap"><p class="slogan"><b>לא צריך לנחש מה קורה בחוץ</b> ביתר WEATHER מביאה את השמיים אליכם, עם נתוני אמת מכל רגע ומכל שינוי במזג האוויר</p><div class="stats" id="stats"></div></div>
+  <svg class="shore" viewBox="0 0 1200 50" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30C160 0 320 50 520 28S880 4 1200 34V51H0z"/></svg>
 </div>
 <script src="/icons.js"></script>
 <script src="/base.js"></script>
 <main class="wrap">
-<div class="stats" id="stats"></div>
-<section id="daysSection" hidden>
-  <h2>מה היה, ומה יהיה</h2>
-  <p class="lead">בימים שעברו רואים מה התחנה מדדה ומה החזאי אמר. בימים הבאים רואים את התחזית.</p>
-  <div class="scroll" id="daysScroll" tabindex="0" role="region" aria-label="ימים, אפשר לגלול לצדדים"><ol class="days" id="days"></ol></div>
-  <p class="credit" id="credit" hidden>יום שמסומן "ממוחשב" הוא תחזית של <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a>, ולא של החזאי.</p>
-  <a class="btn" href="/archive">לארכיון המלא</a>
-</section>
+<section id="optionsSection" hidden><h2 data-ic="menu">מה תרצו לראות?</h2><div class="options" id="options"></div></section>
+<section id="adviceSection" hidden><h2 data-ic="bulb">מה מתאים היום</h2><dl class="tiles" id="advice"></dl></section>
+<div class="side">
+<div>
 <section id="hourlySection" hidden>
-  <h2>השעות הקרובות</h2>
-  <p class="lead">תחזית ממוחשבת. האחוזים הם הסיכוי לגשם.</p>
+  <h2 data-ic="clock">השעות הקרובות</h2>
+  <p class="lead">האחוזים הם הסיכוי לגשם.</p>
   <div class="scroll" tabindex="0" role="region" aria-label="שעות, אפשר לגלול לצדדים"><ol class="hourly" id="hourly"></ol></div>
 </section>
-<div class="two">
-  <section id="newsSection" hidden><h2>חדשות</h2><ul class="list" id="news"></ul></section>
-  <section><h2>מדברים בפורום</h2><ul class="list" id="threads"></ul><a class="btn" href="/forum">לכתוב בפורום</a></section>
+<section id="daysSection" hidden>
+  <h2 data-ic="calendar">הימים הקרובים</h2>
+  <ol class="days" id="days"></ol>
+  <details id="pastBox"><summary>מה היה בימים שעברו</summary><ol class="days" id="past"></ol></details>
+  <p class="credit">התחזית נעזרת בנתוני <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a>.</p>
+  <a class="btn" data-ic="calendar" href="/archive">לארכיון המלא</a>
+</section>
 </div>
-<section id="photosSection" hidden><h2>תמונות מהשטח</h2><div class="photos" id="photos"></div><a class="btn" href="/photos">לכל התמונות</a></section>
-<div class="two">
-  <section id="adviceSection" hidden><h2>מה מתאים היום</h2><dl class="facts" id="advice"></dl></section>
-  <section id="measuredSection" hidden><h2>עוד מהתחנה</h2><dl class="facts" id="measured"></dl></section>
+<div>
+<section id="newsSection" hidden><h2 data-ic="news">חדשות</h2><ul class="list card" id="news"></ul></section>
+<section><h2 data-ic="chat">מדברים בפורום</h2><ul class="list card" id="threads"></ul><a class="btn" href="/forum" data-ic="pencil">לכתוב בפורום</a></section>
 </div>
+</div>
+<section id="measuredSection" hidden><h2 data-ic="station">עוד מהתחנה</h2><dl class="facts card" id="measured"></dl></section>
+<section id="photosSection" hidden><h2 data-ic="camera">תמונות מהשטח</h2><div class="photos" id="photos"></div><a class="btn" href="/photos" data-ic="camera">לכל התמונות</a></section>
 <section>
-  <h2>גרפים</h2>
-  <div class="ranges" role="group" aria-label="טווח זמן"><button data-hours="24" aria-pressed="true">יממה</button><button data-hours="168" aria-pressed="false">שבוע</button><button data-hours="720" aria-pressed="false">חודש</button></div>
+  <h2 data-ic="chart">גרפים</h2>
+  <div class="ranges" role="group" aria-label="טווח זמן"><button data-hours="24" aria-pressed="true" data-ic="clock">יממה</button><button data-hours="168" aria-pressed="false" data-ic="calendar">שבוע</button><button data-hours="720" aria-pressed="false" data-ic="calendar">חודש</button></div>
   <p class="lead" id="note" hidden></p>
   <div class="charts" id="charts"></div>
 </section>
