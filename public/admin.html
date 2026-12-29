@@ -23,6 +23,12 @@
   <section><h2>הודעות שמחכות לאישור <span id="count"></span></h2><ul class="list" id="pending"></ul></section>
   <section><h2>התחזית שלי</h2><p class="lead">יום שנשאר ריק יוצג לפי התחזית הממוחשבת. כשיום מסתיים התחזית שלו ננעלת ועוברת לארכיון.</p>
     <form id="forecast"><div class="edit" id="editDays"></div><button class="btn" type="submit">שמירת התחזית</button></form></section>
+  <section><h2>תזכורות לחזאי</h2><p class="lead">אם חסרה תחזית למחר, תישלח תזכורת כמה שעות לפני המועד, עוד אחת רבע שעה לפניו, והודעה כשהאתר עובר לתחזית הממוחשבת. בשבת ובחג לא נשלח כלום, ובערב שבת וחג המועד הוא 12:00.</p>
+    <form class="form" id="reminders"><label class="check"><input type="checkbox" id="rOn">לשלוח תזכורות</label>
+    <label>עד איזו שעה למלא<input type="time" id="rTime" min="07:00" required></label>
+    <label>תזכורת ראשונה<select id="rHours"><option value="1">שעה לפני</option><option value="2">שעתיים לפני</option><option value="3">3 שעות לפני</option><option value="4">4 שעות לפני</option><option value="5">5 שעות לפני</option><option value="6">6 שעות לפני</option></select></label>
+    <p id="rChannels"></p>
+    <div class="row"><button class="btn" type="submit">שמירה</button><button type="button" id="rTest">שליחת הודעת ניסיון</button></div></form></section>
   <section><h2>דבר החזאי</h2><p class="lead">מופיע בראש דף הבית.</p>
     <form class="form" id="message"><label>כותרת<input id="mTitle" maxlength="80" required></label><label>טקסט<textarea id="mText" rows="3" maxlength="600" required></textarea></label>
     <label>כמה זמן להציג<select id="mHours"><option value="12">12 שעות</option><option value="24" selected>יממה</option><option value="72">שלושה ימים</option><option value="168">שבוע</option></select></label>

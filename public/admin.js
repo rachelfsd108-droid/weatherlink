@@ -49,6 +49,13 @@ async function load() {
   days = s.days;
   // Keep a forecast that is being typed.
   if (!$('editDays').contains(document.activeElement) && !$('forecast').dataset.dirty) $('editDays').replaceChildren(...days.map(dayRow));
+  if (!$('reminders').contains(document.activeElement) && !$('reminders').dataset.dirty) {
+    $('rOn').checked = s.reminders.on;
+    $('rTime').value = s.reminders.deadline;
+    $('rHours').value = s.reminders.hoursBefore;
+  }
+  const { whatsapp, mail } = s.reminders.channels;
+  $('rChannels').textContent = `וואטסאפ: ${whatsapp ? 'מחובר' : 'עוד לא מחובר'}. מייל: ${mail ? 'מחובר' : 'עוד לא מחובר'}.`;
   $('count').textContent = s.pending.length ? `(${s.pending.length})` : '';
   $('pending').replaceChildren(...(s.pending.length ? s.pending.map((p) => postRow(p, true)) : [none('אין הודעות שמחכות.')]));
   $('approved').replaceChildren(...(s.approved.length ? s.approved.map((p) => postRow(p, false)) : [none('עוד לא פורסמו הודעות.')]));
@@ -86,6 +93,18 @@ $('forecast').addEventListener('submit', async (e) => {
   delete $('forecast').dataset.dirty;
   document.activeElement?.blur();
   if (!(await act('forecast', { days: out }, 'התחזית נשמרה ומופיעה באתר.'))) $('forecast').dataset.dirty = '1';
+});
+$('reminders').addEventListener('input', () => { $('reminders').dataset.dirty = '1'; });
+$('reminders').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (await act('reminders', { on: $('rOn').checked, deadline: $('rTime').value, hoursBefore: Number($('rHours').value) }, 'התזכורות נשמרו.')) delete $('reminders').dataset.dirty;
+});
+$('rTest').addEventListener('click', async () => {
+  say('שולח…');
+  try {
+    const { sent } = await api('/api/admin/reminders-test', {});
+    say(Object.entries(sent).map(([k, ok]) => `${k === 'mail' ? 'מייל' : 'וואטסאפ'}: ${ok ? 'נשלח' : 'נכשל'}`).join('. '));
+  } catch (err) { say(err.message); }
 });
 $('message').addEventListener('submit', (e) => {
   e.preventDefault();
