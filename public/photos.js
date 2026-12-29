@@ -1,6 +1,6 @@
 api('/api/photos').then((photos) => {
   $('photos').replaceChildren(...photos.map((p) => el('figure', null, {}, el('a', null, { href: `/photo/${p.id}` }, el('img', null, { src: `/photo/${p.id}`, alt: p.caption, loading: 'lazy' })), withIcon('figcaption', 'camera', `${p.caption}, ${ago(p.t)}`))));
-  if (!photos.length) $('empty').textContent = 'עוד לא עלו תמונות.';
+  if (!photos.length) $('empty').replaceChildren(withIcon('span', 'camera', 'עוד לא עלו תמונות.', { class: 'empty' }));
 }).catch((err) => { $('status').textContent = err.message; });
 
 $('form').addEventListener('submit', async (e) => {

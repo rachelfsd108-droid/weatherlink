@@ -25,10 +25,15 @@ a { color: inherit; }
 
 /* Interface icons take the color of the text around them. */
 .ic { width: 1.35em; height: 1.35em; flex: none; }
-[data-ic], small:has(> .ic), em:has(> .ic), dt, figcaption, label > span, footer span, footer a, nav a, .pop b, .pop button, .post b, .row button { display: flex; align-items: center; gap: .4em; }
+[data-ic]:not(summary), small:has(> .ic), em:has(> .ic), dt, figcaption, label > span, footer span, footer a, nav a, .pop b, .pop button, .post b, .row button { display: flex; align-items: center; gap: .4em; }
 h1[data-ic] > .ic, h2[data-ic] > .ic, article h1 > .ic { width: 1.4em; height: 1.4em; color: var(--navy); }
 article h1 { display: flex; align-items: center; gap: .4em; }
 .lead[data-ic] { align-items: start; }
+
+/* Colored badges: sky blue and sun yellow in turn, as in the logo. */
+h1 > .ic, h2 > .ic:first-child, .sidebar nav a > .ic, .list li > .ic, .facts dt > .ic, .tiles .ic, .options .ic, .post b > .ic, th > .ic, .charts figcaption b > .ic, label > span > .ic, .empty > .ic { box-sizing: content-box; padding: .28em; border-radius: 32%; background: #d6eeff; color: var(--navy); }
+section:nth-of-type(even) > h2 > .ic:first-child, .sidebar nav a:nth-of-type(even) > .ic, .list li:nth-child(even) > .ic, .facts div:nth-child(even) .ic, .tiles div:nth-child(even) .ic, .options a:nth-child(even) .ic, .post:nth-child(even) b > .ic, th:nth-child(even) > .ic, .charts figure:nth-child(even) figcaption .ic, label:nth-of-type(even) > span > .ic { background: #ffeeb5; }
+.empty { display: flex; align-items: center; gap: .6em; padding: 16px 0; font-weight: 600; } .list li.empty { padding-inline-start: 0; } .list li.empty > .ic { position: static; }
 
 .head { background: #fff; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 36px; padding: 10px 0; }
@@ -45,7 +50,7 @@ nav a[aria-current] { background: var(--navy); color: #fff; }
 .sidebar { position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 30; width: 248px; overflow-y: auto; background: #fff; padding: 16px 14px 28px; border-inline-end: 2px solid var(--line); }
 .sidebar .brand { flex-direction: column; text-align: center; gap: 4px; margin: 0 0 12px; } .sidebar .brand .ic { width: 124px; height: 84px; } .sidebar .brand b { font-size: 27px; }
 .sidebar nav { display: block; } .sidebar section { margin: 14px 0 0; } .sidebar section > b { display: block; padding: 0 12px 4px; color: var(--blue); font-size: 16px; }
-.sidebar nav a { justify-content: start; gap: 10px; padding: 7px 12px; border-radius: 14px; } .sidebar nav a .ic { width: 26px; height: 26px; }
+.sidebar nav a { justify-content: start; gap: 10px; padding: 4px 10px; border-radius: 14px; } .sidebar nav a .ic { width: 24px; height: 24px; }
 header nav button { display: none; }
 .shade { display: none; }
 @media (min-width: 1100px) { body { padding-inline-start: 248px; } .head, #optionsSection { display: none; } }
@@ -67,6 +72,9 @@ header nav button { display: none; }
 .ticker b { color: var(--blue); flex: none; }
 .now { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: 24px 48px; align-items: end; padding-top: 32px; }
 .words { align-self: center; padding-bottom: 24px; }
+#headline { display: flex; align-items: center; gap: .35em; } #headline > .ic { width: 1.5em; height: 1.5em; background: none; padding: 0; } .sky[data-sky=night] #headline > .ic { background: #ffffff1f; border-radius: 50%; padding: .1em; }
+.by { display: flex; align-items: center; gap: .4em; } .say.has { display: flex; align-items: start; gap: .4em; } .say.has .ic { margin-top: .1em; }
+#pastBox summary .ic, .alert .ic { vertical-align: middle; margin-inline-end: .4em; }
 .say { font-size: 20px; max-width: 34em; margin-top: 10px; white-space: pre-line; }
 .by { margin-top: 8px; font-weight: 600; } .by:empty { display: none; }
 .meta { margin-top: 14px; font-weight: 600; }
@@ -89,7 +97,7 @@ header nav button { display: none; }
 .shore { display: block; width: 100%; height: 40px; margin-bottom: -1px; } .shore path { fill: var(--page); }
 .stats { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 14px; min-height: 104px; padding: 14px 0 18px; }
 .stats div { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center; }
-.stats .ic { width: 42px; height: 42px; grid-row: span 2; }
+.stats .ic { width: 36px; height: 36px; grid-row: span 2; box-sizing: content-box; padding: 9px; border-radius: 50%; background: #ffffff24; }
 .stats span { font-size: 16px; align-self: end; line-height: 1.25; } .stats b { font-size: 24px; align-self: start; }
 .stats.flat { margin: 18px 0 24px; padding: 20px 24px; background: var(--navy); color: #fff; border-radius: var(--round); } .stats.flat:empty { display: none; }
 
@@ -125,7 +133,7 @@ button:disabled { opacity: .45; cursor: default; }
 
 .list { list-style: none; padding: 0; margin-top: 8px; }
 .list li { position: relative; padding: 14px 0; border-bottom: 2px solid var(--line); }
-.list li:has(> .ic) { padding-inline-start: 46px; } .list li > .ic { position: absolute; inset-inline-start: 0; top: 14px; width: 32px; height: 32px; color: var(--navy); }
+.list li:has(> .ic) { padding-inline-start: 62px; min-height: 76px; } .list li > .ic { position: absolute; inset-inline-start: 0; top: 14px; width: 32px; height: 32px; color: var(--navy); }
 .list li > b, .list a, .list summary { font-size: 19px; font-weight: 700; }
 .list a { text-decoration: none; } .list a:hover { text-decoration: underline; }
 .list small { color: var(--muted); font-size: 16px; } .list small:not(:has(> .ic)) { display: block; }
@@ -162,7 +170,7 @@ summary { cursor: pointer; }
 .months { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 table { border-collapse: collapse; width: 100%; background: var(--card); border-radius: var(--round); font-variant-numeric: tabular-nums; }
 th, td { text-align: right; padding: 10px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-th > .ic, td > .ic { vertical-align: middle; margin-inline-end: .35em; } td > .ic { width: 34px; height: 34px; }
+th > .ic, td > .ic { vertical-align: middle; margin-inline-end: .4em; } td > .ic { width: 28px; height: 28px; color: var(--navy); }
 td:last-child { white-space: normal; min-width: 180px; }
 th small { display: block; font-weight: 400; color: var(--muted); font-size: 15px; }
 

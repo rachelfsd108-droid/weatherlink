@@ -32,6 +32,11 @@ function rainOutlook(raining, hourly) {
   return wet ? `גשם צפוי סביב ${when(wet.t)}, בסיכוי של ${wet.rainChance}%.` : 'לא צפוי גשם ביממה הקרובה.';
 }
 
+// Puts an icon and text into an element, or empties it.
+function fill(id, ic, text) {
+  $(id).replaceChildren(...(text ? [icon(ic), id === 'headline' || id === 'say' ? el('span', text) : text] : []));
+  if (id === 'say') $(id).classList.toggle('has', Boolean(text));
+}
 function renderHero({ current: c, hourly, message }) {
   const stale = !c || Date.now() - Date.parse(c.measuredAt) > STALE_MS;
   $('alert').hidden = !stale;
@@ -56,15 +61,16 @@ function renderHero({ current: c, hourly, message }) {
     $('meta').textContent = `${feels === null ? '' : `מרגיש כמו ${deg(feels)}, `}נמדד ב-${stamp(c.measuredAt)}`;
   }
   else $('meta').textContent = 'עוד אין מדידה מהתחנה';
+  const now = !day && ['sun', 'part'].includes(sky) ? 'moon' : sky;
   if (message) {
-    $('headline').textContent = message.title;
-    $('say').textContent = message.text;
-    $('by').textContent = `החזאי, ${ago(message.at)}`;
+    fill('headline', now, message.title);
+    fill('say', 'chat', message.text);
+    fill('by', 'clock', ago(message.at));
   } else {
     const breeze = wind >= 50 ? ', רוח חזקה' : wind >= 25 ? ', רוח ערה' : '';
-    $('headline').textContent = c || hourly.length ? (raining && c.rainRateMmH >= 4 ? 'גשם חזק' : sky === 'sun' && !day ? 'שמיים בהירים' : SKIES[sky]) + breeze : 'אין נתונים כרגע';
-    $('say').textContent = rainOutlook(raining, hourly);
-    $('by').textContent = '';
+    fill('headline', now, c || hourly.length ? (raining && c.rainRateMmH >= 4 ? 'גשם חזק' : sky === 'sun' && !day ? 'שמיים בהירים' : SKIES[sky]) + breeze : 'אין נתונים כרגע');
+    fill('say', 'umbrella', rainOutlook(raining, hourly));
+    fill('by', 'user', '');
   }
   const stats = [
     ['drop', 'גשם היום', c?.rainTodayMm, (v) => `${num(v)} מ"מ`],
@@ -158,7 +164,7 @@ function renderNews(news) {
   popups(news);
 }
 function renderCommunity({ threads, photos }) {
-  $('threads').replaceChildren(...(threads.length ? threads.map((t) => el('li', null, {}, icon('chat'), el('a', t.title, { href: `/forum?id=${t.id}` }), el('small', `${t.name}, ${t.replies} תגובות, ${ago(t.t)}`))) : [el('li', 'עוד אין דיונים. אפשר לפתוח את הראשון.')]));
+  $('threads').replaceChildren(...(threads.length ? threads.map((t) => el('li', null, {}, icon('chat'), el('a', t.title, { href: `/forum?id=${t.id}` }), withIcon('small', 'user', `${t.name}, ${t.replies} תגובות, ${ago(t.t)}`))) : [withIcon('li', 'chat', 'עוד אין דיונים. אפשר לפתוח את הראשון.', { class: 'empty' })]));
   $('photosSection').hidden = !photos.length;
   $('photos').replaceChildren(...photos.map((p) => el('figure', null, {}, el('img', null, { src: `/photo/${p.id}`, alt: p.caption, loading: 'lazy' }), withIcon('figcaption', 'camera', p.caption))));
 }
