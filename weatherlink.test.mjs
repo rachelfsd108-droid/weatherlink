@@ -213,3 +213,45 @@ test('reminders: once per channel, a failed one is retried, and a filled day is 
   await remind(env, Date.parse('2026-12-30T15:00:00Z'));
   assert.equal(calls.length, 3);
 });
+
+test('votes: one per visitor and day, and only for days that are still ahead', async () => {
+  const { env, call } = site();
+  await collect(env, NOW);
+  const day = dayOf(NOW);
+  const vote = (body, ip) => call('/api/vote', { body, ip });
+  await vote({ kind: 'day', k: day, v: 1 });
+  assert.deepEqual((await vote({ kind: 'day', k: day, v: -1 })).data, { up: 0, down: 1 });
+  assert.deepEqual((await vote({ kind: 'day', k: day, v: 1 }, '2.2.2.2')).data, { up: 1, down: 1 });
+  assert.deepEqual((await call('/api/home')).data.ahead[0].votes, { up: 1, down: 1 });
+  for (const bad of [{ kind: 'day', k: '2026-01-01', v: 1 }, { kind: 'day', k: day, v: 50 }, { kind: 'x', k: day, v: 1 }, { kind: 'season', k: 'x', v: 1 }]) assert.equal((await vote(bad)).status, 400);
+  await vote({ kind: 'season', k: 'winter', v: 1 });
+  await vote({ kind: 'season', k: 'summer', v: 1 });
+  assert.deepEqual((await call('/api/votes')).data.season, { summer: 1 });
+});
+
+test('visitor photos and messages wait for the manager', async () => {
+  const { call, login } = site();
+  const data = Buffer.from([0xff, 0xd8, 0xff, 1]).toString('base64');
+  assert.equal((await call('/api/photo', { body: { name: 'דן', caption: 'ענן', data: 'PHN2Zz4=' } })).status, 400);
+  assert.equal((await call('/api/photo', { body: { name: 'דן', caption: 'ענן', data } })).status, 200);
+  assert.equal((await call('/api/photos')).data.length, 0);
+  assert.equal((await call('/api/admin/guest-photo?id=1')).status, 401);
+  const cookie = await login();
+  assert.equal((await call('/api/admin/guest-photo?id=1', { cookie })).res.headers.get('content-type'), 'image/jpeg');
+  await call('/api/admin/guest-photo-approve', { body: { id: 1 }, cookie });
+  assert.equal((await call('/api/photos')).data[0].caption, 'ענן (צילום: דן)');
+  for (let i = 0; i < 3; i++) assert.equal((await call('/api/contact', { body: { name: 'דן', body: 'שלום' } })).status, 200);
+  assert.equal((await call('/api/contact', { body: { name: 'דן', body: 'שלום' } })).status, 429);
+  assert.equal((await call('/api/admin/state', { cookie })).data.contacts.length, 3);
+});
+
+test('climate: season totals, records and the long-term average so far', async () => {
+  const { env, call } = site();
+  await collect(env, NOW);
+  const { data } = await call('/api/climate');
+  assert.equal(data.seasons[0].start, '2026-09-01');
+  assert.equal(data.seasons[0].rainMm, 4);
+  assert.equal(data.records.hot.v, 10);
+  assert.ok(data.soFar.rainMm > 60 && data.soFar.rainMm < 75, data.soFar.rainMm);
+  assert.equal((await call('/api/cities')).data.cities.length, 0);
+});

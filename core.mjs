@@ -1,12 +1,14 @@
 // The whole site logic. It runs unchanged on Cloudflare (worker.mjs, D1) and on a computer (server.mjs, SQLite).
 import { Buffer } from 'node:buffer';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { fetchForecast } from './forecast.mjs';
+import { NORMALS, normalSoFar, seasonStart } from './climate.mjs';
+import { fetchCities, fetchForecast } from './forecast.mjs';
 import { DEFAULTS, channelsReady, compose, dueNow, send } from './notify.mjs';
 import { createClient, toMetric } from './weatherlink.mjs';
 
 const HOUR = 3_600_000;
 const FORECAST_EVERY = 0.5 * HOUR;
+const CITIES_EVERY = HOUR;
 const FORECAST_MAX_AGE = 6 * HOUR;
 const SESSION_MS = 30 * 24 * HOUR;
 const COOKIE = 'admin';
@@ -28,6 +30,9 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY, parent INTEGER, name TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, ok INTEGER NOT NULL, who TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS posts_list ON posts (ok, parent, t)',
   'CREATE INDEX IF NOT EXISTS posts_who ON posts (who, t)',
+  'CREATE TABLE IF NOT EXISTS guest_photos (id INTEGER PRIMARY KEY, name TEXT NOT NULL, caption TEXT NOT NULL, data TEXT NOT NULL, who TEXT NOT NULL, t INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, reply TEXT NOT NULL, body TEXT NOT NULL, who TEXT NOT NULL, t INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS votes (kind TEXT NOT NULL, k TEXT NOT NULL, who TEXT NOT NULL, v INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (kind, k, who))',
   'CREATE TABLE IF NOT EXISTS attempts (who TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS attempts_who ON attempts (who, t)',
 ];
@@ -81,7 +86,7 @@ async function buildCharts(db, now) {
 export async function collect(env, now = Date.now()) {
   const { db } = env;
   await ensureSchema(db);
-  const kv = await getKv(db, 'station', 'forecastTried');
+  const kv = await getKv(db, 'station', 'forecastTried', 'citiesTried');
   try {
     const client = createClient({ apiKey: env.WEATHERLINK_API_KEY, apiSecret: env.WEATHERLINK_API_SECRET, fetchImpl: env.fetchImpl });
     let station = kv.station?.value;
@@ -114,6 +119,11 @@ export async function collect(env, now = Date.now()) {
     } catch (err) {
       console.error(`Forecast: ${err.message}`);
     }
+  }
+  if (now - (kv.citiesTried?.t ?? 0) >= CITIES_EVERY - 60_000) {
+    // Marked before the request, so a failing service is asked once an hour and not every five minutes.
+    await putKv(db, 'citiesTried', 1, now);
+    try { await putKv(db, 'cities', await fetchCities({ fetchImpl: env.fetchImpl }), now); } catch (err) { console.error(`Cities: ${err.message}`); }
   }
 }
 
@@ -199,10 +209,35 @@ function modelDays(forecast) {
   return Object.fromEntries((forecast?.daily ?? []).map((d) => [dayOf(d.t), d]));
 }
 
+// Morning, noon and night of a day, from the hourly forecast. Night is the one that follows the day.
+const PARTS = { morning: 8, noon: 13, night: 22 };
+const hourFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hourCycle: 'h23' });
+function modelParts(forecast) {
+  const out = {};
+  for (const h of forecast?.hourly ?? []) {
+    const name = Object.keys(PARTS).find((p) => PARTS[p] === Number(hourFormat.format(new Date(h.t))));
+    if (name) (out[dayOf(h.t)] ??= {})[name] = { tempC: h.temperatureC, feelsC: h.feelsC, visibilityM: h.visibilityM ?? null };
+  }
+  return out;
+}
+const VOTES = 'SELECT k, SUM(v = 1) AS up, SUM(v = -1) AS down FROM votes WHERE kind = ? AND k >= ? GROUP BY k';
+const tally = (list) => Object.fromEntries(list.map((v) => [v.k, { up: v.up, down: v.down }]));
+
+async function monthSoFar(db, today) {
+  const month = today.slice(0, 7);
+  const [sum, high, low, season] = await Promise.all([
+    db.prepare('SELECT AVG(maxC) AS maxC, AVG(minC) AS minC, SUM(rainMm) AS rainMm, COUNT(*) AS n FROM days WHERE day >= ? AND day < ? AND n >= 48').bind(`${month}-01`, today).first(),
+    db.prepare("SELECT day, maxC AS v FROM days WHERE substr(day, 6, 2) = ? AND maxC IS NOT NULL ORDER BY maxC DESC LIMIT 1").bind(month.slice(5)).first(),
+    db.prepare("SELECT day, minC AS v FROM days WHERE substr(day, 6, 2) = ? AND minC IS NOT NULL ORDER BY minC LIMIT 1").bind(month.slice(5)).first(),
+    db.prepare('SELECT SUM(rainMm) AS rainMm, SUM(rainMm >= 1) AS rainDays, MIN(day) AS first FROM days WHERE day >= ?').bind(seasonStart(today)).first(),
+  ]);
+  return { month, normal: NORMALS[Number(month.slice(5)) - 1], measured: sum.n ? sum : null, high, low, season: { ...season, start: seasonStart(today), normal: normalSoFar(today) } };
+}
+
 async function home(env, now) {
   const { db } = env;
   const today = dayOf(now);
-  const [kv, last, past, own, news, photos, threads] = await Promise.all([
+  const [kv, last, past, own, news, photos, threads, month, dayVotes, wearVotes] = await Promise.all([
     getKv(db, 'status', 'forecast', 'message'),
     db.prepare('SELECT data FROM readings ORDER BY t DESC LIMIT 1').first(),
     rows(db.prepare('SELECT d.*, f.maxC AS saidMax, f.minC AS saidMin, f.icon AS saidIcon FROM days d LEFT JOIN forecasts f ON f.day = d.day WHERE d.day >= ? AND d.day <= ? ORDER BY d.day').bind(addDays(today, -3), today)),
@@ -210,16 +245,22 @@ async function home(env, now) {
     rows(db.prepare(NEWS)),
     rows(db.prepare(PHOTOS).bind(3)),
     rows(db.prepare(THREADS).bind(4)),
+    monthSoFar(db, today),
+    rows(db.prepare(VOTES).bind('day', today)),
+    rows(db.prepare(VOTES).bind('wear', today)),
   ]);
   // An old forecast misleads more than a missing one.
   const forecast = kv.forecast && now - kv.forecast.t < FORECAST_MAX_AGE ? kv.forecast.value : null;
-  const model = modelDays(forecast);
+  const model = modelDays(forecast), parts = modelParts(forecast), liked = tally(dayVotes);
   const mine = Object.fromEntries(own.map((f) => [f.day, f]));
   const ahead = [];
   for (let i = 0; i < 7; i++) {
     const day = addDays(today, i);
-    if (mine[day]) ahead.push({ ...mine[day], by: 'forecaster' });
-    else if (model[day]) ahead.push({ day, minC: model[day].minC, maxC: model[day].maxC, code: model[day].code, rainMm: model[day].rainMm, rainChance: model[day].rainChance, by: 'model' });
+    const m = model[day];
+    const more = { sunrise: m?.sunrise ?? null, sunset: m?.sunset ?? null, uvMax: m?.uvMax ?? null, visibilityM: parts[day]?.noon?.visibilityM ?? null, votes: liked[day] ?? { up: 0, down: 0 } };
+    // The forecaster gives a high and a low, so only noon and night are known for that day.
+    if (mine[day]) ahead.push({ ...mine[day], by: 'forecaster', parts: { noon: { tempC: mine[day].maxC }, night: { tempC: mine[day].minC } }, ...more });
+    else if (model[day]) ahead.push({ day, minC: model[day].minC, maxC: model[day].maxC, code: model[day].code, rainMm: model[day].rainMm, rainChance: model[day].rainChance, by: 'model', parts: parts[day] ?? {}, ...more });
   }
   const message = kv.message?.value;
   return {
@@ -232,7 +273,8 @@ async function home(env, now) {
     hourly: forecast?.hourly.filter((h) => h.t + HOUR > now).slice(0, 48) ?? [],
     sun: model[today] ? { sunrise: model[today].sunrise, sunset: model[today].sunset } : null,
     message: message && message.until > now ? message : null,
-    news, photos, threads,
+    news, photos, threads, month,
+    wearVotes: tally(wearVotes)[today] ?? { up: 0, down: 0 },
   };
 }
 
@@ -256,6 +298,34 @@ const GET = {
     ]);
     return json({ month, today, first: first?.day ?? null, days });
   },
+  '/api/cities': async ({ db }, url, ctx) => {
+    const { cities } = await getKv(db, 'cities');
+    return json(cities && ctx.now - cities.t < FORECAST_MAX_AGE ? { at: cities.t, cities: cities.value } : { at: null, cities: [] });
+  },
+  '/api/climate': async ({ db }, url, ctx) => {
+    const today = dayOf(ctx.now);
+    // Days with under 48 readings (half a day) would pull averages and lows the wrong way.
+    const top = (field, order) => db.prepare(`SELECT day, ${field} AS v FROM days WHERE ${field} IS NOT NULL ORDER BY ${field} ${order} LIMIT 1`).first();
+    const [months, hot, cold, gust, wet, first] = await Promise.all([
+      rows(db.prepare('SELECT substr(day, 1, 7) AS month, AVG(CASE WHEN n >= 48 THEN maxC END) AS maxC, AVG(CASE WHEN n >= 48 THEN minC END) AS minC, SUM(rainMm) AS rainMm, SUM(rainMm >= 1) AS rainDays, COUNT(*) AS days FROM days GROUP BY 1 ORDER BY 1 DESC LIMIT 240')),
+      top('maxC', 'DESC'), top('minC', 'ASC'), top('gustKmh', 'DESC'), top('rainMm', 'DESC'),
+      db.prepare('SELECT MIN(day) AS day FROM days').first(),
+    ]);
+    const seasons = {};
+    for (const m of months) {
+      const s = (seasons[seasonStart(`${m.month}-01`)] ??= { start: seasonStart(`${m.month}-01`), rainMm: 0, rainDays: 0 });
+      s.rainMm += m.rainMm ?? 0;
+      s.rainDays += m.rainDays ?? 0;
+    }
+    return json({ today, first: first?.day ?? null, normals: NORMALS, soFar: normalSoFar(today), months, records: { hot, cold, gust, wet }, seasons: Object.values(seasons) });
+  },
+  '/api/votes': async ({ db }, url, ctx) => {
+    const [days, season] = await Promise.all([
+      rows(db.prepare(`SELECT v.k AS day, SUM(v.v = 1) AS up, SUM(v.v = -1) AS down, f.maxC, f.minC, f.icon, f.text FROM votes v JOIN forecasts f ON f.day = v.k WHERE v.kind = 'day' GROUP BY v.k ORDER BY v.k DESC LIMIT 200`)),
+      rows(db.prepare("SELECT k, COUNT(*) AS n FROM votes WHERE kind = 'season' GROUP BY k")),
+    ]);
+    return json({ days, season: Object.fromEntries(season.map((s) => [s.k, s.n])) });
+  },
   '/api/photos': async ({ db }) => json(await rows(db.prepare(PHOTOS).bind(60))),
   '/api/forum': async ({ db }) => json(await rows(db.prepare(THREADS).bind(100))),
   '/api/thread': async ({ db }, url) => {
@@ -271,13 +341,15 @@ const ADMIN_GET = {
   '/api/admin/state': async (env, url, ctx) => {
     const { db } = env;
     const today = dayOf(ctx.now);
-    const [kv, own, pending, approved, news, photos] = await Promise.all([
+    const [kv, own, pending, approved, news, photos, guestPhotos, contacts] = await Promise.all([
       getKv(db, 'forecast', 'message', 'status', 'reminders'),
       rows(db.prepare('SELECT * FROM forecasts WHERE day >= ? ORDER BY day LIMIT 7').bind(today)),
       rows(db.prepare('SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent WHERE p.ok = 0 ORDER BY p.t LIMIT 100')),
       rows(db.prepare('SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent WHERE p.ok = 1 ORDER BY p.t DESC LIMIT 50')),
       rows(db.prepare(NEWS)),
       rows(db.prepare(PHOTOS).bind(60)),
+      rows(db.prepare('SELECT id, name, caption, t FROM guest_photos ORDER BY t LIMIT 50')),
+      rows(db.prepare('SELECT id, name, reply, body, t FROM contacts ORDER BY t DESC LIMIT 100')),
     ]);
     const model = modelDays(kv.forecast?.value);
     const days = Array.from({ length: 7 }, (_, i) => {
@@ -286,7 +358,7 @@ const ADMIN_GET = {
     });
     const message = kv.message?.value;
     const { on, deadline, hoursBefore } = { ...DEFAULTS, ...kv.reminders?.value };
-    return json({ reminders: { on, deadline, hoursBefore, channels: channelsReady(env) }, days, pending, approved, news, photos, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
+    return json({ reminders: { on, deadline, hoursBefore, channels: channelsReady(env) }, days, pending, approved, news, photos, guestPhotos, contacts, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
   },
 };
 
@@ -330,7 +402,66 @@ const POST = {
   },
 };
 
+function jpeg(value) {
+  const data = typeof value === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : '';
+  const bytes = Buffer.from(data, 'base64');
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw new Refused('אפשר להעלות רק תמונה.');
+  if (bytes.length > MAX_PHOTO_BYTES) throw new Refused('התמונה גדולה מדי.', 413);
+  return data;
+}
+// Limits what one visitor sends in an hour, and how much may wait for the manager.
+async function limit(db, table, ctx, mine, waiting) {
+  const row = await db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(who = ? AND t > ?), 0) AS mine FROM ${table}`).bind(ctx.who, ctx.now - HOUR).first();
+  if (row.mine >= mine) throw new Refused('שלחת כמה פעמים בשעה האחרונה. אפשר להמשיך עוד מעט.', 429);
+  if (row.n >= waiting) throw new Refused('יש הרבה פניות שמחכות. כדאי לנסות שוב מאוחר יותר.', 503);
+}
+const SEASONS = ['winter', 'spring', 'summer', 'autumn'];
+Object.assign(POST, {
+  '/api/photo': async ({ db }, body, ctx) => {
+    if (body.website) return json({ ok: true });
+    const name = text(body.name, 30, 'שם'), caption = text(body.caption, 80, 'כיתוב'), data = jpeg(body.data);
+    await limit(db, 'guest_photos', ctx, 3, 50);
+    await db.prepare('INSERT INTO guest_photos (name, caption, data, who, t) VALUES (?, ?, ?, ?, ?)').bind(name, caption, data, ctx.who, ctx.now).run();
+    return json({ ok: true });
+  },
+  '/api/contact': async ({ db }, body, ctx) => {
+    if (body.website) return json({ ok: true });
+    const name = text(body.name, 30, 'שם'), reply = text(body.reply, 80, 'דרך לחזור אליך', false), message = text(body.body, 2000, 'הודעה');
+    await limit(db, 'contacts', ctx, 3, 300);
+    await db.prepare('INSERT INTO contacts (name, reply, body, who, t) VALUES (?, ?, ?, ?, ?)').bind(name, reply, message, ctx.who, ctx.now).run();
+    return json({ ok: true });
+  },
+  // One vote a day for each visitor and subject; voting again replaces it.
+  '/api/vote': async ({ db }, body, ctx) => {
+    const today = dayOf(ctx.now), { kind, k, v } = body;
+    const fine = kind === 'season' ? SEASONS.includes(k) && v === 1
+      : (v === 1 || v === -1) && (kind === 'wear' ? k === today : kind === 'day' && typeof k === 'string' && /^\d{4}-\d\d-\d\d$/.test(k) && k >= today && k <= addDays(today, 6));
+    if (!fine) throw new Refused('ההצבעה לא תקינה.');
+    const work = [db.prepare('INSERT OR REPLACE INTO votes (kind, k, who, v, t) VALUES (?, ?, ?, ?, ?)').bind(kind, k, ctx.who, v, ctx.now)];
+    if (kind === 'season') work.unshift(db.prepare("DELETE FROM votes WHERE kind = 'season' AND who = ?").bind(ctx.who));
+    await db.batch(work);
+    if (kind === 'season') return json({ ok: true });
+    return json(tally(await rows(db.prepare(VOTES).bind(kind, k)))[k]);
+  },
+});
+
 const ADMIN_POST = {
+  '/api/admin/guest-photo-approve': async ({ db }, body, ctx) => {
+    const id = idOf(body.id);
+    await db.batch([
+      db.prepare("INSERT INTO photos (caption, data, t) SELECT caption || ' (צילום: ' || name || ')', data, ? FROM guest_photos WHERE id = ?").bind(ctx.now, id),
+      db.prepare('DELETE FROM guest_photos WHERE id = ?').bind(id),
+    ]);
+    return json({ ok: true });
+  },
+  '/api/admin/guest-photo-delete': async ({ db }, body) => {
+    await db.prepare('DELETE FROM guest_photos WHERE id = ?').bind(idOf(body.id)).run();
+    return json({ ok: true });
+  },
+  '/api/admin/contact-delete': async ({ db }, body) => {
+    await db.prepare('DELETE FROM contacts WHERE id = ?').bind(idOf(body.id)).run();
+    return json({ ok: true });
+  },
   '/api/admin/forecast': async ({ db }, body, ctx) => {
     const today = dayOf(ctx.now);
     const last = addDays(today, 6);
@@ -378,11 +509,7 @@ const ADMIN_POST = {
     return json({ ok: true });
   },
   '/api/admin/photo': async ({ db }, body, ctx) => {
-    const data = typeof body.data === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(body.data) ? body.data : '';
-    const bytes = Buffer.from(data, 'base64');
-    if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw new Refused('אפשר להעלות רק תמונה.');
-    if (bytes.length > MAX_PHOTO_BYTES) throw new Refused('התמונה גדולה מדי.', 413);
-    await db.prepare('INSERT INTO photos (caption, data, t) VALUES (?, ?, ?)').bind(text(body.caption, 120, 'כיתוב'), data, ctx.now).run();
+    await db.prepare('INSERT INTO photos (caption, data, t) VALUES (?, ?, ?)').bind(text(body.caption, 120, 'כיתוב'), jpeg(body.data), ctx.now).run();
     return json({ ok: true });
   },
   '/api/admin/photo-delete': async ({ db }, body) => {
@@ -398,6 +525,12 @@ const ADMIN_POST = {
     await db.prepare('DELETE FROM posts WHERE id = ?1 OR parent = ?1').bind(id).run();
     return json({ ok: true });
   },
+};
+
+ADMIN_GET['/api/admin/guest-photo'] = async ({ db }, url) => {
+  const row = await db.prepare('SELECT data FROM guest_photos WHERE id = ?').bind(idOf(Number(url.searchParams.get('id')))).first();
+  if (!row) throw new Refused('הפריט לא נמצא.', 404);
+  return new Response(Buffer.from(row.data, 'base64'), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 };
 
 async function photo(db, path) {
