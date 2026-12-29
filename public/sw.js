@@ -1,5 +1,5 @@
 // Lets the site be installed as an app. Always prefers the network, so weather is never silently old.
-const CACHE = 'site-2';
+const CACHE = 'site-3';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

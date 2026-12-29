@@ -21,7 +21,7 @@ a { color: inherit; }
 .head { background: #173f50; color: #fff; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 36px; padding: 18px 0; }
 .brand { display: flex; align-items: center; gap: 12px; margin-inline-end: auto; text-decoration: none; }
-.brand .ic { width: 60px; height: 60px; flex: none; }
+.brand .ic { width: 76px; height: 76px; flex: none; }
 .brand b { font-size: 31px; line-height: 1.1; display: block; }
 .brand small { font-size: 16px; display: block; }
 nav { display: flex; flex-wrap: wrap; gap: 4px 26px; font-weight: 600; }
