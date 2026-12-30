@@ -319,6 +319,20 @@ test('climate: season totals, records and the long-term average so far', async (
   assert.equal((await call('/api/cities')).data.cities.length, 0);
 });
 
+test('forum: the list carries the latest answers, and a writer without a name is USER', async () => {
+  const { call, login } = site();
+  await call('/api/post', { body: { title: 'יורד גשם?', body: 'אצלי יבש' } });
+  const cookie = await login();
+  await call('/api/admin/post-approve', { body: { id: 1 }, cookie });
+  await call('/api/post', { body: { parent: 1, body: 'גם אצלי' } });
+  await call('/api/admin/post-approve', { body: { id: 2 }, cookie });
+  const [thread] = (await call('/api/forum')).data.threads;
+  assert.equal(thread.name, 'USER');
+  assert.equal(thread.body, 'אצלי יבש');
+  assert.deepEqual(thread.answers.map((a) => [a.name, a.body]), [['USER', 'גם אצלי']]);
+  assert.equal((await call('/api/join', { body: { name: 'user' } })).status, 400);
+});
+
 test('forum: old discussions are paged, searchable, open to replies, and deletable', async () => {
   const { env, call, login } = site();
   const cookie = await login();
