@@ -486,12 +486,16 @@ const GET = {
   // Every discussion stays reachable: newest activity first, a page at a time, with a search in titles, names and messages.
   '/api/forum': async ({ db }, url) => {
     const page = Math.min(1000, Math.max(0, Math.trunc(Number(url.searchParams.get('page'))) || 0));
-    const list = await rows(db.prepare(`SELECT p.id, p.name, p.title, p.t, COUNT(r.id) AS replies, MAX(p.t, COALESCE(MAX(r.t), 0)) AS last
+    const list = await rows(db.prepare(`SELECT p.id, p.name, p.title, p.body, p.t, EXISTS (SELECT 1 FROM post_members m WHERE m.post = p.id) AS member, COUNT(r.id) AS replies, MAX(p.t, COALESCE(MAX(r.t), 0)) AS last
       FROM posts p LEFT JOIN posts r ON r.parent = p.id AND r.ok = 1
       WHERE p.ok = 1 AND p.parent IS NULL AND (?1 = '%%' OR p.title LIKE ?1 ESCAPE '!' OR p.body LIKE ?1 ESCAPE '!' OR p.name LIKE ?1 ESCAPE '!'
         OR EXISTS (SELECT 1 FROM posts s WHERE s.parent = p.id AND s.ok = 1 AND s.body LIKE ?1 ESCAPE '!'))
       GROUP BY p.id ORDER BY last DESC, p.id DESC LIMIT ?2 OFFSET ?3`).bind(like(url), FORUM_PAGE + 1, page * FORUM_PAGE));
-    return json({ threads: list.slice(0, FORUM_PAGE), more: list.length > FORUM_PAGE });
+    // Each question comes with its latest answers, so the forum can be read on one page.
+    const threads = list.slice(0, FORUM_PAGE);
+    const answers = threads.length ? await rows(db.prepare(`SELECT * FROM (SELECT id, parent, name, body, t, EXISTS (SELECT 1 FROM post_members m WHERE m.post = posts.id) AS member, ROW_NUMBER() OVER (PARTITION BY parent ORDER BY t DESC, id DESC) AS nth
+      FROM posts WHERE ok = 1 AND parent IN (${threads.map(() => '?').join()})) WHERE nth <= 3 ORDER BY t, id`).bind(...threads.map((p) => p.id))) : [];
+    return json({ threads: threads.map((p) => ({ ...p, answers: answers.filter((a) => a.parent === p.id).map(({ nth, ...a }) => a) })), more: list.length > FORUM_PAGE });
   },
   '/api/thread': async ({ db }, url) => {
     const id = idOf(Number(url.searchParams.get('id')));
@@ -573,7 +577,7 @@ const POST = {
     if (body.website) return json({ ok: true });
     const name = text(body.name, 30, 'שם'), plain = plainName(name);
     if (plain.length < 2) throw new Refused('השם קצר מדי.');
-    if (/^(מנהל|המנהל|הנהלה|ההנהלה|החזאי|חזאי|ביתרweather|admin)$/.test(plain)) throw new Refused('השם הזה שמור לאתר. צריך לבחור שם אחר.');
+    if (/^(מנהל|המנהל|הנהלה|ההנהלה|החזאי|חזאי|ביתרweather|admin|user)$/.test(plain)) throw new Refused('השם הזה שמור לאתר. צריך לבחור שם אחר.');
     await limit(db, 'members', ctx, 3, 5000);
     const code = newCode();
     const { results } = await db.prepare('INSERT OR IGNORE INTO members (name, plain, code, seen, who, t) VALUES (?, ?, ?, ?, ?, ?) RETURNING id').bind(name, plain, codeHash(code), ctx.now, ctx.who, ctx.now).all();
@@ -623,8 +627,9 @@ const POST = {
     if (body.website) return json({ ok: true });
     const parent = body.parent == null ? null : idOf(body.parent);
     const member = await memberOf(db, request);
-    const name = member?.name ?? text(body.name, 30, 'שם');
-    if (!member && await db.prepare('SELECT 1 AS x FROM members WHERE plain = ?').bind(plainName(name)).first()) throw new Refused('השם הזה שייך למשתמש רשום. אפשר להיכנס עם הקוד האישי, או לבחור שם אחר.', 409);
+    // Someone who gives no name is shown as USER.
+    const given = member ? '' : text(body.name, 30, 'שם', false), name = member?.name ?? (given || 'USER');
+    if (given && plainName(given) !== 'user' && await db.prepare('SELECT 1 AS x FROM members WHERE plain = ?').bind(plainName(name)).first()) throw new Refused('השם הזה שייך למשתמש רשום. אפשר להיכנס עם הקוד האישי, או לבחור שם אחר.', 409);
     const title = parent ? '' : text(body.title, 90, 'נושא');
     const message = text(body.body, 2000, 'הודעה');
     if (parent && !(await db.prepare('SELECT id FROM posts WHERE id = ? AND ok = 1 AND parent IS NULL').bind(parent).first())) throw new Refused('הדיון לא נמצא.', 404);
