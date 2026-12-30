@@ -1,11 +1,16 @@
 name: בדיקות
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  # "check" and "browser" must pass before a change can enter main. Keep their names.
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -19,3 +24,41 @@ jobs:
       - run: npm run check
       # Builds exactly what Cloudflare would receive, without sending it.
       - run: npx wrangler deploy --dry-run
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check:browser
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/shots
+      # Pictures of every page, to see what went wrong.
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+          retention-days: 7
+  # After Cloudflare puts a new version on the air.
+  live:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm run check:live
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WAIT_FOR_DEPLOY: ${{ github.event_name == 'push' && '1' || '' }}
