@@ -239,4 +239,4 @@ footer .wrap { display: flex; align-items: center; justify-content: space-betwee
 button.btn .ic, .zone .ic { color: inherit !important; }
 .view > section:first-child, .view > section:first-child > h2 { margin-top: 0; }
 @media (max-width: 800px) { .views .ic, header .date .ic { display: none; } .views { justify-content: space-between; gap: 0 10px; } .views button { font-size: 14.5px; } .around { gap: 0 20px; } header .date { white-space: nowrap; } }
-@media (max-width: 400px) { header .date { display: none; } }
+@media (max-width: 400px) { header .date { display: none; } header .language { margin-inline-start: auto; } }
