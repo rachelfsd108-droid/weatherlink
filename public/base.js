@@ -116,7 +116,7 @@ function clothing(f) {
   const fold = el('button', null, { type: 'button', class: 'fold' }, icon('next'), el('span', 'צמצום התפריט'));
   // Always there on a computer, wide or folded to icons only. On a phone it is a drawer behind a button.
   const side = el('aside', null, { class: 'sidebar', id: 'sidebar' }, fold,
-    el('nav', null, { 'aria-label': 'כל האפשרויות' }, link(['/', 'עכשיו', 'now']), ...MENU.map(([title, links]) => el('section', null, {}, el('b', title), ...links.map(link)))));
+    el('nav', null, { 'aria-label': 'כל האפשרויות' }, link(['/', 'עכשיו', 'now']), ...MENU.map(([title, links], i) => el('section', null, {}, withIcon('b', ['trend', 'station', 'calendar', 'chat'][i] ?? 'layout', title), ...links.map(link)))));
   const root = document.documentElement, tip = el('div', null, { class: 'tip', hidden: '', 'aria-hidden': 'true' });
   const setFold = (on) => {
     root.classList.toggle('folded', on);
@@ -147,7 +147,7 @@ function clothing(f) {
   api('/api/pages').then((pages) => {
     if (!pages.length) return;
     const at = `${here}${location.search}`;
-    side.querySelector('nav').append(el('section', null, {}, el('b', 'דפים נוספים'), ...pages.map(({ id, title }) => {
+    side.querySelector('nav').append(el('section', null, {}, withIcon('b', 'page', 'דפים נוספים'), ...pages.map(({ id, title }) => {
       const href = `/page?id=${id}`;
       return withIcon('a', 'page', title, at === href ? { href, 'aria-current': 'page' } : { href });
     })));

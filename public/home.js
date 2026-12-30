@@ -77,7 +77,7 @@ function showMoment() {
   if (ahead) {
     $('when').textContent = `תחזית ל${when(h.t)}`;
     $('temp').textContent = deg(h.temperatureC);
-    $('meta').textContent = h.feelsC == null ? '' : `מרגיש כמו ${deg(h.feelsC)}`;
+    $('meta').replaceChildren(...(h.feelsC == null ? [] : [withIcon('span', 'temp', `מרגיש כמו ${deg(h.feelsC)}`)]));
     stats = [['umbrella', 'סיכוי לגשם', share(h.rainChance)], ['drop', 'כמות גשם', h.rainMm == null ? null : `${num(h.rainMm)} מ"מ`], ['breeze', 'רוח', speed(h.windKmh)], ['gust', 'משבי רוח', speed(h.gustKmh)], ['humid', 'לחות', share(h.humidityPct)]];
   } else {
     const raining = c?.rainRateMmH > 0, wind = c?.windKmh ?? 0, feels = c && feelsLike(c);
@@ -86,9 +86,10 @@ function showMoment() {
     else if (['rain', 'storm', 'snow'].includes(sky)) sky = 'cloud';
     $('when').textContent = 'עכשיו בביתר עילית';
     $('temp').textContent = c?.temperatureC == null ? '–' : `${num(c.temperatureC)}°`;
-    $('meta').textContent = c ? `${feels === null ? '' : `מרגיש כמו ${deg(feels)}, `}נמדד ב-${stamp(c.measuredAt)}` : 'עוד אין מדידה מהתחנה';
+    $('meta').replaceChildren(...(c ? [...(feels === null ? [] : [withIcon('span', 'temp', `מרגיש כמו ${deg(feels)}`)]), withIcon('span', 'clock', `נמדד ב-${stamp(c.measuredAt)}`)] : [withIcon('span', 'info', 'עוד אין מדידה מהתחנה')]));
     $('skyWords').textContent = (raining && c.rainRateMmH >= 4 ? 'גשם חזק' : SKIES[sky]) + (wind >= 50 ? ', רוח חזקה' : wind >= 25 ? ', רוח ערה' : '');
-    stats = [['drop', 'גשם היום', c?.rainTodayMm == null ? null : `${num(c.rainTodayMm)} מ"מ`], ['breeze', c?.windDirDeg == null ? 'רוח' : `רוח ${dirName(c.windDirDeg)}`, speed(c?.windKmh)], ['gust', 'משבי רוח', speed(c?.windGustKmh)], ['humid', 'לחות', share(c?.humidityPct)], ['gauge', 'לחץ אוויר', c?.pressureHpa == null ? null : num(c.pressureHpa)]];
+    stats = [['drop', 'גשם היום', c?.rainTodayMm == null ? null : `${num(c.rainTodayMm)} מ"מ`], ['breeze', c?.windDirDeg == null ? 'רוח' : `רוח ${dirName(c.windDirDeg)}`, speed(c?.windKmh)], ['gust', 'משבי רוח', speed(c?.windGustKmh)], ['humid', 'לחות', share(c?.humidityPct)], ['gauge', 'לחץ אוויר', c?.pressureHpa == null ? null : num(c.pressureHpa)],
+      ['uv', 'קרינה', c?.uvIndex == null ? null : num(c.uvIndex)], ['sunrise', 'זריחה', sun && time(sun.sunrise)], ['sunset', 'שקיעה', sun && time(sun.sunset)]];
   }
   if (ahead) $('skyWords').textContent = SKIES[sky];
   $('skyIcon').replaceChildren(icon(!isDay && ['sun', 'part'].includes(sky) ? 'moon' : sky));
@@ -164,7 +165,7 @@ function renderHourly(hourly) {
   $('hourlySection').hidden = !rows.length;
   $('hourly').replaceChildren(...rows.map((h, i) => {
     const sky = skyOf(h.code), night = !h.isDay && ['sun', 'part'].includes(sky);
-    return el('li', null, isWet(h) ? { class: 'wet' } : {}, el('small', i ? time(h.t) : 'עכשיו'), icon(night ? 'moon' : sky, SKIES[sky]), el('b', deg(h.temperatureC)), withIcon('small', 'drop', `${h.rainChance ?? 0}%`));
+    return el('li', null, isWet(h) ? { class: 'wet' } : {}, el('small', i ? time(h.t) : 'עכשיו'), icon(night ? 'moon' : sky, SKIES[sky]), el('b', deg(h.temperatureC)), withIcon('small', 'umbrella', `${h.rainChance ?? 0}%`), ...(h.windKmh == null ? [] : [withIcon('small', 'breeze', num(h.windKmh, 0))]));
   }));
 }
 
@@ -334,7 +335,7 @@ buttons.forEach((button) => button.addEventListener('click', () => {
   buttons.forEach((b) => b.setAttribute('aria-pressed', b === button));
   loadCharts(chartKey.split('|')[1]);
 }));
-// On a phone the side menu is closed, so every page is also a large button here.
+// Every page is also a button with an icon here, so nothing hides in the menu.
 $('stationLink').href = STATION_URL;
 $('options').append(...MENU.flatMap(([, links]) => links).filter(([href]) => !href.includes('#')).map(([href, name, ic]) => withIcon('a', ic, name, { href })));
 load();
