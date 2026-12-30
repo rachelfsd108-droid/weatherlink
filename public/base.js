@@ -130,9 +130,9 @@ function clothing(f) {
 (function shell() {
   const here = location.pathname.replace(/\.html$/, '');
   const link = ([href, name, ic]) => withIcon('a', ic, name, here === href ? { href, 'aria-current': 'page' } : { href });
-  // The logo stands by itself at the top of every page; the bar at the bottom holds only links.
+  // The logo stands by itself at the top of every page. The menu is at the side; a phone has a short bar at the bottom instead.
   const brand = el('a', null, { class: 'brand', href: '/' }, icon('logo'), el('b', SITE.name));
-  // All the options, behind the menu button: a panel above the bottom bar on a computer, a drawer on a phone.
+  // All the options: always at the side on a computer and a tablet, and a drawer on a phone. It folds to icons only.
   const side = el('aside', null, { class: 'sidebar', id: 'sidebar' },
     el('nav', null, { 'aria-label': 'כל האפשרויות' }, link(['/', 'עכשיו', 'now']), ...MENU.map(([title, links], i) => el('section', null, {}, withIcon('b', ['trend', 'station', 'calendar', 'chat'][i] ?? 'layout', title), ...links.map(link)))));
   // Pages that the manager wrote join the menu by themselves.
@@ -153,6 +153,17 @@ function clothing(f) {
   }).catch(() => {});
   const toggle = withIcon('button', 'menu', 'תפריט', { type: 'button', 'aria-controls': 'sidebar', 'aria-expanded': 'false' });
   const shade = el('div', null, { class: 'shade' });
+  const root = document.documentElement, fold = withIcon('button', 'menu', 'סגירת התפריט', { type: 'button', class: 'fold' });
+  const folding = (on) => { root.classList.toggle('folded', on); fold.setAttribute('aria-expanded', !on); fold.title = on ? 'פתיחת התפריט' : ''; };
+  let folded = innerWidth < 1200;
+  folded = (store.get('folded') ?? (folded ? '1' : '0')) === '1';
+  fold.addEventListener('click', () => {
+    folding(!root.classList.contains('folded'));
+    store.set('folded', root.classList.contains('folded') ? '1' : '0');
+  });
+  side.prepend(fold);
+  // Folded, each icon tells its name when the mouse rests on it.
+  side.addEventListener('mouseover', (e) => { const a = e.target.closest('a'); if (a) a.title = root.classList.contains('folded') ? a.textContent : ''; });
   const open = (on) => {
     document.body.classList.toggle('menu-open', on);
     toggle.setAttribute('aria-expanded', on);
@@ -162,13 +173,17 @@ function clothing(f) {
   shade.addEventListener('click', () => open(false));
   side.addEventListener('click', (e) => { if (e.target.closest('a')) open(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('menu-open')) { open(false); toggle.focus(); } });
-  // The bar has room for more links on a wide screen.
-  const more = [['/#hourlySection', 'שעתי', 'clock'], ['/#daysSection', 'יומי', 'calendar'], ['/radar', 'מכ"ם', 'radar'], ['/rain', 'גשם', 'rain'], ['/news', 'חדשות', 'news'], ['/climate', 'שיאים', 'trophy']].map(link);
-  for (const a of more) a.classList.add('wide');
   const [home, ...tabs] = [['/', 'עכשיו', 'now'], ['/archive', 'ארכיון', 'calendar'], ['/photos', 'תמונות', 'camera'], ['/forum', 'פורום', 'chat']].map(link);
   // The manager's area looks different from the site, and each one has a clear way to the other.
   const managing = here === '/admin';
   document.documentElement.classList.toggle('managing', managing);
+  // On the home page the top bar lies on the sky, and becomes solid once the page moves.
+  if (here === '/' || here === '/index') {
+    document.documentElement.classList.add('home');
+    const scrolled = () => document.documentElement.classList.toggle('scrolled', scrollY > 40);
+    addEventListener('scroll', scrolled, { passive: true });
+    scrolled();
+  }
   let manager = false;
   try { manager = localStorage.getItem('manager') === '1'; } catch { /* storage is off */ }
   if (managing) {
@@ -183,7 +198,9 @@ function clothing(f) {
     url.searchParams.delete('lang');
     if (url.href === location.href) location.reload(); else location.replace(url);
   });
-  $('header').append(brand, el('p', SITE.slogan, { class: 'motto' }), withIcon('p', 'calendar', `${longWeekday(Date.now())}, ${hebrewDate(Date.now())}`, { class: 'date' }), language, ...(manager ? [withIcon('a', 'lock', 'חזרה לניהול', { class: 'btn cross', href: '/admin' })] : []), el('nav', null, { 'aria-label': 'ראשי' }, toggle, home, ...more, ...tabs));
+  $('header').append(brand, el('p', SITE.slogan, { class: 'motto' }), withIcon('p', 'calendar', `${longWeekday(Date.now())}, ${hebrewDate(Date.now())}`, { class: 'date' }), language, ...(manager ? [withIcon('a', 'lock', 'חזרה לניהול', { class: 'btn cross', href: '/admin' })] : []), el('nav', null, { 'aria-label': 'ראשי' }, toggle, home, ...tabs));
+  root.classList.add('sided');
+  folding(folded);
   document.body.append(side, shade);
   document.title = document.title ? `${document.title} | ${SITE.name}` : SITE.name;
   // The way in for the manager is always here, but faint on purpose. The password is the real guard.

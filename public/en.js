@@ -238,8 +238,12 @@ const EN = Object.fromEntries(`
 צפון-מערבית=north-westerly
 היום=Today
 מחר=Tomorrow
-לפי התחזית, הגשם ימשיך גם ביממה הקרובה.=The forecast says the rain will go on through the next 24 hours.
-לא צפוי גשם ביממה הקרובה.=No rain expected in the next 24 hours.
+הגשם ימשיך גם ביממה הקרובה=The rain will go on through the next 24 hours
+בקרוב=Coming soon
+סגירת התפריט=Close the menu
+פתיחת התפריט=Open the menu
+זריחה ושקיעה=Sunrise and sunset
+לא צפוי גשם ביממה הקרובה=No rain expected in the next 24 hours
 עדיין לא התקבלו נתונים מהתחנה.=No data from the station yet.
 מה צפוי בהמשך=What comes next
 אין נתונים כרגע=No data right now
@@ -280,7 +284,6 @@ const EN = Object.fromEntries(`
 הנתונים ע"פ התחנה בביתר עילית=Data from the station in Beitar Illit
 מזג האוויר בביתר עילית=Weather in Beitar Illit
 24 השעות הקרובות. גוררים על הקו כדי לראות כל שעה.=The next 24 hours. Drag along the line to see each hour.
-מה תרצו לראות?=What would you like to see?
 מה חשוב עכשיו=What matters now
 זמן טוב ל…=A good time for…
 עכשיו זה זמן טוב=Now is a good time
@@ -507,7 +510,7 @@ const RULES = [
   ['רוב התשובות: (.+)\\. (?:תשובה אחת|(\\d+) תשובות) בשלוש השעות האחרונות\\.', (x, n) => `Most answers: ${low(t(x))}. ${many(n ?? 1, 'answer', 'answers')} in the last three hours.`],
   ['(.+), ומטרייה', (x) => `${t(x)}, and an umbrella`], ['(.+), (רוח חזקה|רוח ערה)', (x, w) => `${t(x)}, ${t(w)}`],
   ['(.+) אצלנו', (x) => `${t(x)} here`], [`ביום ${N}°`, (n) => `Day ${n}°`], [`בלילה ${N}°`, (n) => `Night ${n}°`], [`גשם ${N} מ"מ`, (n) => `Rain ${n} mm`], ['הכי חם (.+)', (x) => `Warmest ${t(x)}`], ['הכי קר (.+)', (x) => `Coldest ${t(x)}`], ['שעון עונות: (.+)', (x) => `Season clock: ${t(x)}`],
-  ['לפי התחזית, הפוגה בגשם סביב (.+)\\.', (w) => `The forecast shows a break in the rain around ${t(w)}.`], ['ייתכן גשם כבר בשעה הקרובה, בסיכוי של (\\d+)%\\.', (n) => `Rain is possible within the hour, with a ${n}% chance.`], ['גשם צפוי סביב (.+), בסיכוי של (\\d+)%\\.', (w, n) => `Rain is expected around ${t(w)}, with a ${n}% chance.`],
+  ['הפוגה בגשם צפויה (.+)', (w) => `A break in the rain, ${t(w)}`], ['ייתכן גשם כבר בשעה הקרובה \\((\\d+)%\\)', (n) => `Rain is possible within the hour (${n}%)`], ['גשם צפוי (.+) \\((\\d+)%\\)', (w, n) => `Rain expected ${t(w)} (${n}%)`], ['מחר (.+), (-?\\d+°) עד (-?\\d+°)', (x, a, b) => `Tomorrow: ${t(x)}, ${a} to ${b}`], ['ייתכן גשם כבר בשעה הקרובה, בסיכוי של (\\d+)%\\.', (n) => `Rain is possible within the hour, with a ${n}% chance.`], ['גשם צפוי סביב (.+), בסיכוי של (\\d+)%\\.', (w, n) => `Rain is expected around ${t(w)}, with a ${n}% chance.`],
   ['אין כרגע עדכון מהתחנה\\. מוצגת המדידה האחרונה, מ-(.+)\\.', (d) => `No update from the station right now. Showing the last reading, from ${d}.`], ['רוח (.+ית)', (x) => `${t(x)} wind`.replace(/^./, (c) => c.toUpperCase())], ['תחזית ל(.+)', (w) => `Forecast for ${t(w)}`],
   ['מרגיש כמו (.+)', (x) => `Feels like ${x}`], ['נמדד ב-(.+)', (x) => `Measured ${x}`], ['סיכוי לגשם (\\d+)%', (n) => `${n}% chance of rain`],
   ['צפויים משבים עד (\\d+) קמ"ש\\. כדאי להכניס עציצים\\.', (n) => `Gusts up to ${n} km/h are expected. Bring in the flowerpots.`], ['צפויה ירידה עד (.+)\\. ייתכן קרח בכבישים\\.', (x) => `It may drop to ${x}. Roads can be icy.`],
