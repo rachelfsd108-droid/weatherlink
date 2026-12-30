@@ -22,18 +22,8 @@
 <h1 data-ic="camera">תמונות מהשטח</h1>
 <div class="photos all" id="photos"></div>
 <p class="lead" id="empty"></p>
-<form class="form" id="form">
-  <h2 data-ic="upload">צילמת? אפשר לשלוח</h2>
-  <label><span data-ic="camera">תמונה</span><input type="file" id="file" accept="image/*" required></label>
-  <label><span data-ic="pencil">מה רואים בתמונה</span><input id="caption" maxlength="80" required></label>
-  <label><span data-ic="user">שם</span><input id="name" maxlength="30" autocomplete="nickname" required></label>
-  <label class="trap" aria-hidden="true">אתר<input id="website" tabindex="-1" autocomplete="off"></label>
-  <p class="lead">התמונה תופיע אחרי אישור המנהל. שולחים רק תמונות נוף ושמיים שצילמת, בלי אנשים.</p>
-  <button class="btn" type="submit" data-ic="send">שליחה לאישור</button>
-  <p id="status" role="status"></p>
-</form>
+<p id="status" role="status"></p>
 </main>
-<script src="/shrink.js"></script>
 <script src="/photos.js"></script>
 </body>
 </html>

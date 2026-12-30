@@ -2,7 +2,6 @@
 const CLOTHES = [[8, 'coat', 'קור של מעיל חם'], [14, 'jacket', 'קריר, כדאי מעיל'], [19, 'sweater', 'סוודר יספיק'], [24, 'longsleeve', 'שרוול ארוך דק'], [99, 'tshirt', 'חם, שרוול קצר']];
 const wear = (feels) => CLOTHES.find(([below]) => feels < below);
 const wearIcon = (feels) => (feels == null ? null : icon(wear(feels)[1], wear(feels)[2]));
-const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage is off */ } } };
 
 function voteButtons(kind, k, votes, label) {
   const box = el('div', null, { class: 'votes', role: 'group', 'aria-label': label });

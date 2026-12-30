@@ -10,3 +10,18 @@ self.addEventListener('fetch', (e) => {
     return res;
   }).catch(async () => (await caches.match(e.request, { ignoreSearch: true })) ?? Response.error()));
 });
+
+// A push arrives without words, so the phone asks the site what to show. Something must always be shown.
+self.addEventListener('push', (e) => e.waitUntil((async () => {
+  let item = null;
+  try {
+    const sub = await self.registration.pushManager.getSubscription();
+    const res = await fetch('/api/push-show', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) });
+    if (res.ok) item = await res.json();
+  } catch { /* the general words below are shown */ }
+  await self.registration.showNotification(item?.title ?? 'יש עדכון חדש באתר', { body: item?.body || 'ביתר WEATHER', icon: '/img/icon-192.png', tag: item?.topic ?? 'site', dir: 'rtl', lang: 'he', data: item?.url ?? '/' });
+})()));
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.openWindow(e.notification.data));
+});

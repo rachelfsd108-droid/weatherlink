@@ -19,7 +19,7 @@ function removeButton(p, isThread) {
   });
   return el('div', null, { class: 'row' }, b);
 }
-const post = (p, isThread) => el('div', null, { class: 'post' }, withIcon('b', 'user', p.name), withIcon('small', 'clock', ago(p.t)), el('p', p.body), ...(manager ? [removeButton(p, isThread)] : []));
+const post = (p, isThread) => el('div', null, { class: 'post' }, withIcon('b', 'user', p.name), ...(p.member ? [withIcon('span', 'ok', 'רשום', { class: 'signed' })] : []), withIcon('small', 'clock', ago(p.t)), el('p', p.body), ...(manager ? [removeButton(p, isThread)] : []));
 const fullDate = (t) => (Date.now() - t > 300 * 24 * HOUR ? `${shortDate(t)}.${dayKey(t).slice(0, 4)}` : ago(t));
 
 async function showList(add) {
@@ -57,6 +57,11 @@ $('open').addEventListener('click', () => { $('form').hidden = false; $('form').
 $('find').addEventListener('submit', (e) => { e.preventDefault(); page = 0; words = $('search').value.trim(); showList().catch((err) => { $('none').textContent = err.message; }); });
 $('more').addEventListener('click', () => { page++; showList(true).catch((err) => { page--; $('none').textContent = err.message; }); });
 
+// A registered visitor writes under the registered name.
+api('/api/member').then(({ member }) => {
+  if (member) { $('name').value = member.name; $('name').readOnly = true; }
+  else $('name').closest('label').after(el('p', null, { class: 'lead' }, el('a', 'הרשמה שומרת את השם שלך, בלי מייל ובלי טלפון', { href: '/join' })));
+}).catch(() => {});
 try { $('name').value = localStorage.getItem('name') ?? ''; } catch { /* storage is off */ }
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();

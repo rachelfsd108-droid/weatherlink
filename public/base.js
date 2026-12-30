@@ -7,15 +7,32 @@ const MENU = [
   ['תחזית', [['/#adviceSection', 'מה מתאים היום', 'bulb'], ['/#hourlySection', 'שעתי', 'clock'], ['/#daysSection', 'יומי', 'calendar'], ['/cities', 'הארץ והעולם', 'globe'], ['/votes', 'תחזיות אהובות', 'heart']]],
   ['מה קורה עכשיו', [['/#measuredSection', 'עכשיו בפירוט', 'station'], ['/radar', 'מכ"ם גשם', 'radar'], ['/radar#sat', 'לוויין', 'satellite'], ['/rain', 'גשם', 'rain'], ['/news', 'חדשות', 'news'], ['/#chartsSection', 'גרפים', 'chart']]],
   ['מה היה', [['/archive', 'ארכיון', 'calendar'], ['/climate', 'ממוצעים ושיאים', 'trophy'], ['/rain#seasonsBox', 'עונות גשם', 'drop'], ['/reports', 'דוחות חודשיים', 'page'], ['/snow', 'שלג', 'snowman'], ['/warming', 'התחממות', 'warm']]],
-  ['קהילה', [['/forum', 'פורום', 'chat'], ['/photos', 'תמונות', 'camera'], ['/photos#day', 'תמונת היום', 'sun'], ['/#feelSection', 'איך ההרגשה בחוץ', 'temp'], ['/votes#poll-box', 'העונה הכי טובה', 'part']]],
-  ['עוד באתר', [['/tips', 'טיפים ומיתוסים', 'question'], ['/blessings', 'ברכות ותפילות', 'book'], ['/#arrangeSection', 'סידור הדף', 'layout'], ['/about', 'אודות', 'info'], ['/contact', 'צרו קשר', 'mail']]],
+  ['קהילה', [['/forum', 'פורום', 'chat'], ['/photos', 'תמונות', 'camera'], ['/photos#day', 'תמונת היום', 'sun'], ['/#feelSection', 'איך ההרגשה בחוץ', 'temp'], ['/join', 'הרשמה וכניסה', 'user'], ['/votes#poll-box', 'העונה הכי טובה', 'part']]],
+  ['עוד באתר', [['/alerts', 'התראות לטלפון', 'bell'], ['/tips', 'טיפים ומיתוסים', 'question'], ['/blessings', 'ברכות ותפילות', 'book'], ['/#arrangeSection', 'סידור הדף', 'layout'], ['/about', 'אודות', 'info'], ['/contact', 'צרו קשר', 'mail']]],
 ];
 // What the manager can add: name and icon of each kind.
 const ITEM_KINDS = { live: ['שידור חי', 'camera'], video: ['סרטונים', 'eye'], route: ['מסלולי ריצה', 'run'], faq: ['שאלות ותשובות', 'question'], social: ['רשתות חברתיות', 'globe'] };
 const HOUR = 3_600_000;
 const TZ = 'Asia/Jerusalem';
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage is off */ } } };
 const $ = (id) => document.getElementById(id);
-const fmt = (options) => { const f = new Intl.DateTimeFormat('he-IL', { timeZone: TZ, ...options }); return (t) => f.format(new Date(t)); };
+// The site is written in Hebrew. Visitors who chose English get en.js, which translates every page as it is built. The manager's area is always Hebrew.
+const wantedLang = new URLSearchParams(location.search).get('lang');
+if (wantedLang === 'en' || wantedLang === 'he') store.set('lang', wantedLang);
+const ENGLISH = store.get('lang') === 'en' && !location.pathname.startsWith('/admin');
+if (ENGLISH) {
+  const root = document.documentElement, show = () => { root.style.visibility = ''; };
+  root.lang = 'en';
+  root.dir = 'ltr';
+  // Nothing shows until the words are ready, so the page does not flicker from Hebrew to English.
+  root.style.visibility = 'hidden';
+  const script = document.createElement('script');
+  script.src = '/en.js';
+  script.addEventListener('load', show);
+  script.addEventListener('error', show);
+  document.head.append(script);
+}
+const fmt = (options) => { const f = new Intl.DateTimeFormat(ENGLISH ? 'en-GB' : 'he-IL', { timeZone: TZ, ...options }); return (t) => f.format(new Date(t)); };
 const time = fmt({ hour: '2-digit', minute: '2-digit' });
 const shortDate = fmt({ day: 'numeric', month: 'numeric' });
 const longWeekday = fmt({ weekday: 'long' });
@@ -139,10 +156,10 @@ function clothing(f) {
   const root = document.documentElement, fold = withIcon('button', 'menu', 'סגירת התפריט', { type: 'button', class: 'fold' });
   const folding = (on) => { root.classList.toggle('folded', on); fold.setAttribute('aria-expanded', !on); fold.title = on ? 'פתיחת התפריט' : ''; };
   let folded = innerWidth < 1200;
-  try { folded = (localStorage.getItem('folded') ?? (folded ? '1' : '0')) === '1'; } catch { /* storage is off */ }
+  folded = (store.get('folded') ?? (folded ? '1' : '0')) === '1';
   fold.addEventListener('click', () => {
     folding(!root.classList.contains('folded'));
-    try { localStorage.setItem('folded', root.classList.contains('folded') ? '1' : '0'); } catch { /* storage is off */ }
+    store.set('folded', root.classList.contains('folded') ? '1' : '0');
   });
   side.prepend(fold);
   // Folded, each icon tells its name when the mouse rests on it.
@@ -174,7 +191,14 @@ function clothing(f) {
     document.title = `${document.title} | ${SITE.name}`;
     return;
   }
-  $('header').append(brand, el('p', SITE.slogan, { class: 'motto' }), withIcon('p', 'calendar', `${longWeekday(Date.now())}, ${hebrewDate(Date.now())}`, { class: 'date' }), ...(manager ? [withIcon('a', 'lock', 'חזרה לניהול', { class: 'btn cross', href: '/admin' })] : []), el('nav', null, { 'aria-label': 'ראשי' }, toggle, home, ...tabs));
+  const language = withIcon('button', 'globe', ENGLISH ? 'עברית' : 'English', { type: 'button', class: 'language', lang: ENGLISH ? 'he' : 'en' });
+  language.addEventListener('click', () => {
+    store.set('lang', ENGLISH ? 'he' : 'en');
+    const url = new URL(location.href);
+    url.searchParams.delete('lang');
+    if (url.href === location.href) location.reload(); else location.replace(url);
+  });
+  $('header').append(brand, el('p', SITE.slogan, { class: 'motto' }), withIcon('p', 'calendar', `${longWeekday(Date.now())}, ${hebrewDate(Date.now())}`, { class: 'date' }), language, ...(manager ? [withIcon('a', 'lock', 'חזרה לניהול', { class: 'btn cross', href: '/admin' })] : []), el('nav', null, { 'aria-label': 'ראשי' }, toggle, home, ...tabs));
   root.classList.add('sided');
   folding(folded);
   document.body.append(side, shade);

@@ -118,7 +118,8 @@ function drawCurve() {
   if (rows.length < 3 || !W) return;
   const temps = rows.map((h) => h.temperatureC), lo = Math.min(...temps), hi = Math.max(...temps);
   const y = (v) => 34 + (1 - (v - lo) / Math.max(hi - lo, 1)) * 34;
-  spots = rows.map((h, i) => W - P - (i * (W - 2 * P)) / (rows.length - 1));
+  const ltr = document.dir === 'ltr';
+  spots = rows.map((h, i) => { const x = P + (i * (W - 2 * P)) / (rows.length - 1); return ltr ? x : W - x; });
   const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, 'aria-hidden': 'true' });
   const line = rows.map((h, i) => {
     if (!i) return `M${spots[0]} ${y(temps[0])}`;
@@ -148,7 +149,8 @@ $('hourPick').addEventListener('pointermove', (e) => {
 });
 $('hourPick').addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') pick(0); });
 $('backNow').addEventListener('click', () => pick(0));
-addEventListener('resize', () => { if (hero) drawCurve(); });
+// Also when the side menu opens or folds.
+new ResizeObserver(() => { if (hero) drawCurve(); }).observe($('curve'));
 
 // One row per day: date, sky, words, then the day and night temperatures.
 function dayRow({ day, sky, max, min, main, small, cls, wet }, lo, hi) {

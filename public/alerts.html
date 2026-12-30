@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>התראות לטלפון</title>
+<meta name="description" content="התראות לטלפון ולמחשב על גשם וחדשות מביתר עילית">
+<meta name="theme-color" content="#0b1830">
+<link rel="icon" href="/img/logo.svg">
+<link rel="apple-touch-icon" href="/img/icon-192.png">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="preload" href="/fonts/heebo-hebrew.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/features.css">
+</head>
+<body>
+<div class="head"><div class="wrap"><header id="header"></header></div></div>
+<script src="/icons.js"></script>
+<script src="/icons-more.js"></script>
+<script src="/base.js"></script>
+<main class="wrap">
+<h1 data-ic="bell">התראות לטלפון</h1>
+<p class="lead">בוחרים על מה לקבל התראה, במכשיר הזה. אין צורך במספר טלפון או במייל.</p>
+<form class="form card" id="form">
+  <label class="check"><input type="checkbox" value="rain" checked><span data-ic="rain">כשמתחיל לרדת גשם, אחרי שלוש שעות יבשות לפחות</span></label>
+  <label class="check"><input type="checkbox" value="news" checked><span data-ic="news">חדשות שהמנהל בוחר לשלוח</span></label>
+  <label class="check"><input type="checkbox" value="replies"><span data-ic="chat">תגובות בדיונים שלי, <a href="/join">למשתמשים רשומים</a></span></label>
+  <div class="row"><button class="btn" type="submit" data-ic="bell" id="save">הפעלת התראות</button><button type="button" id="off" data-ic="close" hidden>כיבוי ההתראות</button></div>
+  <p id="status" role="status"></p>
+</form>
+<p class="lead" data-ic="moon">בשבתות ובחגים לא נשלחות התראות. בלילה, בין 22:00 ל-7:00, נשלחות רק חדשות.</p>
+<p class="lead" data-ic="info">באייפון צריך קודם להוסיף את האתר למסך הבית: בספארי לוחצים על כפתור השיתוף, בוחרים "הוספה למסך הבית", ופותחים את האתר משם.</p>
+</main>
+<script src="/alerts.js"></script>
+</body>
+</html>
