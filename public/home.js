@@ -135,7 +135,8 @@ function drawCurve() {
   if (rows.length < 3 || !W) return;
   const temps = rows.map((h) => h.temperatureC), lo = Math.min(...temps), hi = Math.max(...temps);
   const y = (v) => 40 + (1 - (v - lo) / Math.max(hi - lo, 1)) * 46;
-  spots = rows.map((h, i) => W - P - (i * (W - 2 * P)) / (rows.length - 1));
+  const ltr = document.dir === 'ltr';
+  spots = rows.map((h, i) => { const x = P + (i * (W - 2 * P)) / (rows.length - 1); return ltr ? x : W - x; });
   const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, 'aria-hidden': 'true' });
   const line = rows.map((h, i) => {
     if (!i) return `M${spots[0]} ${y(temps[0])}`;

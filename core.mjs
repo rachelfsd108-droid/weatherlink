@@ -2,6 +2,7 @@
 import { Buffer } from 'node:buffer';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { NORMALS, YEARLY, normalSoFar, seasonStart } from './climate.mjs';
+import { addAlert, deliver, pushAddress, pushKeys, PUSH_SCHEMA, TOPICS } from './push.mjs';
 import { fetchCities, fetchDust, fetchForecast } from './forecast.mjs';
 import { DEFAULTS, channelsReady, compose, dueNow, send } from './notify.mjs';
 import { createClient, toMetric } from './weatherlink.mjs';
@@ -34,11 +35,16 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY, parent INTEGER, name TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, ok INTEGER NOT NULL, who TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS posts_list ON posts (ok, parent, t)',
   'CREATE INDEX IF NOT EXISTS posts_who ON posts (who, t)',
+  // Visitors cannot send photos any more. Those that were already sent still wait here for the manager.
   'CREATE TABLE IF NOT EXISTS guest_photos (id INTEGER PRIMARY KEY, name TEXT NOT NULL, caption TEXT NOT NULL, data TEXT NOT NULL, who TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, reply TEXT NOT NULL, body TEXT NOT NULL, who TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS votes (kind TEXT NOT NULL, k TEXT NOT NULL, who TEXT NOT NULL, v INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (kind, k, who))',
   // The manager's own content: live broadcast, videos, routes, questions and social links.
   'CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, url TEXT NOT NULL, t INTEGER NOT NULL)',
+  ...PUSH_SCHEMA,
+  // Registered visitors: a name and a hash of the personal code. No email or phone number is kept.
+  'CREATE TABLE IF NOT EXISTS members (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, plain TEXT NOT NULL UNIQUE, code TEXT NOT NULL UNIQUE, seen INTEGER NOT NULL, who TEXT NOT NULL, t INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS post_members (post INTEGER PRIMARY KEY, member INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS attempts (who TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS attempts_who ON attempts (who, t)',
 ];
@@ -110,6 +116,12 @@ export async function collect(env, now = Date.now()) {
     // The station updates about every 15 minutes, so most polls repeat a known reading.
     if (Date.parse(reading.measuredAt) > (last?.t ?? 0)) {
       await saveReading(db, reading);
+      // Rain that starts after three dry hours is worth a notification. The time of the last rain is kept.
+      if (reading.rainRateMmH > 0) {
+        const { lastRain } = await getKv(db, 'lastRain');
+        await putKv(db, 'lastRain', 1, now);
+        if (now - (lastRain?.t ?? 0) > 3 * HOUR) await addAlert(db, { topic: 'rain', title: 'התחיל לרדת גשם בביתר עילית', url: '/rain' }, now).run();
+      }
       // The station's own count of the month's rain, which also covers days before this site began. The last value of a month stays.
       if (reading.rainMonthMm != null) await putKv(db, `rain:${dayOf(Date.parse(reading.measuredAt)).slice(0, 7)}`, reading.rainMonthMm, now);
       await buildCharts(db, now);
@@ -134,6 +146,13 @@ export async function collect(env, now = Date.now()) {
     try { await putKv(db, 'dust', await fetchDust({ latitude: env.FORECAST_LAT || '31.70', longitude: env.FORECAST_LON || '35.12', fetchImpl: env.fetchImpl }), now); } catch (err) { console.error(`Dust: ${err.message}`); }
     try { await putKv(db, 'cities', await fetchCities({ fetchImpl: env.fetchImpl }), now); } catch (err) { console.error(`Cities: ${err.message}`); }
   }
+}
+
+// Runs after every collection.
+export async function notifyPhones(env, now = Date.now()) {
+  await ensureSchema(env.db);
+  const { forecast } = await getKv(env.db, 'forecast');
+  await deliver(env, (forecast?.value.daily ?? []).map((d) => d.sunset), now);
 }
 
 // Runs with every collection. Each reminder goes out once per channel; a failed one is retried while its time lasts.
@@ -171,6 +190,25 @@ export function isAdmin(request, env, ctx) {
   if (!password || !value || Number(value[1]) < ctx.now) return false;
   return same(value[2], sign(password, value[1]));
 }
+
+// The personal code is long and random, so a plain hash of it is enough. The cookie holds the code, and a new code ends every old login.
+const codeHash = (code) => hash(`member:${code}`).toString('hex');
+const cleanCode = (value) => (typeof value === 'string' ? value.toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
+const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function newCode() {
+  // 31 letters; values that would make some letters more common are skipped.
+  let code = '';
+  while (code.length < 12) for (const b of crypto.getRandomValues(new Uint8Array(24))) if (b < 248 && code.length < 12) code += LETTERS[b % 31];
+  return code;
+}
+const showCode = (code) => code.match(/.{4}/g).join('-');
+// The same name with other spaces, marks or letter case is still the same name.
+const plainName = (name) => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+async function memberOf(db, request) {
+  const code = request.headers.get('cookie')?.match(/(?:^|;\s*)member=([A-Z0-9]{12})(?:;|$)/)?.[1];
+  return code ? db.prepare('SELECT id, name, seen FROM members WHERE code = ?').bind(codeHash(code)).first() : null;
+}
+const memberCookie = (request, code) => ({ 'Set-Cookie': `member=${code}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${code ? 31_536_000 : 0}${new URL(request.url).protocol === 'https:' ? '; Secure' : ''}` });
 
 // ---------- Input checks ----------
 
@@ -457,10 +495,21 @@ const GET = {
   },
   '/api/thread': async ({ db }, url) => {
     const id = idOf(Number(url.searchParams.get('id')));
-    const posts = await rows(db.prepare('SELECT id, name, title, body, t FROM posts WHERE ok = 1 AND (id = ?1 AND parent IS NULL OR parent = ?1) ORDER BY t LIMIT 500').bind(id));
+    const posts = await rows(db.prepare('SELECT id, name, title, body, t, EXISTS (SELECT 1 FROM post_members m WHERE m.post = posts.id) AS member FROM posts WHERE ok = 1 AND (id = ?1 AND parent IS NULL OR parent = ?1) ORDER BY t LIMIT 500').bind(id));
     if (posts[0]?.id !== id) throw new Refused('הדיון לא נמצא.', 404);
     return json({ thread: posts[0], replies: posts.slice(1) });
   },
+  // The visitor's own page: name, and the discussions they took part in, with how many answers came since the last visit.
+  '/api/member': async ({ db }, url, ctx, request) => {
+    const member = await memberOf(db, request);
+    if (!member) return json({ member: null });
+    const threads = await rows(db.prepare(`SELECT p.id, p.title, p.t, COUNT(r.id) AS replies, COALESCE(SUM(r.t > ?2 AND NOT EXISTS (SELECT 1 FROM post_members o WHERE o.post = r.id AND o.member = ?1)), 0) AS fresh
+      FROM posts p LEFT JOIN posts r ON r.parent = p.id AND r.ok = 1
+      WHERE p.ok = 1 AND p.id IN (SELECT COALESCE(q.parent, q.id) FROM posts q JOIN post_members m ON m.post = q.id WHERE m.member = ?1)
+      GROUP BY p.id ORDER BY MAX(p.t, COALESCE(MAX(r.t), 0)) DESC LIMIT 50`).bind(member.id, member.seen));
+    return json({ member: { name: member.name }, threads });
+  },
+  '/api/push': async ({ db }) => json({ key: (await pushKeys(db)).pub }),
   '/api/me': async (env, url, ctx, request) => json({ admin: isAdmin(request, env, ctx), local: Boolean(ctx.localAdmin), configured: Boolean(passwordOf(env)) }),
 };
 
@@ -468,7 +517,7 @@ const ADMIN_GET = {
   '/api/admin/state': async (env, url, ctx) => {
     const { db } = env;
     const today = dayOf(ctx.now);
-    const [kv, own, pending, news, photos, guestPhotos, contacts, compare, hourEdits, pages, picture, items] = await Promise.all([
+    const [kv, own, pending, news, photos, guestPhotos, contacts, compare, hourEdits, pages, picture, items, members, phones] = await Promise.all([
       getKv(db, 'forecast', 'message', 'status', 'reminders'),
       ownDays(db, today),
       rows(db.prepare('SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent WHERE p.ok = 0 ORDER BY p.t LIMIT 100')),
@@ -481,6 +530,8 @@ const ADMIN_GET = {
       rows(db.prepare('SELECT id, title, body, t, data IS NOT NULL AS picture FROM pages ORDER BY id LIMIT 50')),
       photoOfDay(db),
       rows(db.prepare('SELECT id, kind, title, body, url, t FROM items ORDER BY kind, id LIMIT 300')),
+      rows(db.prepare('SELECT id, name, t, (SELECT COUNT(*) FROM post_members p WHERE p.member = m.id) AS posts FROM members m ORDER BY t DESC LIMIT 300')),
+      db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(instr(topics, 'news') > 0), 0) AS news FROM phones").first(),
     ]);
     const model = modelDays(kv.forecast?.value);
     const days = Array.from({ length: 7 }, (_, i) => {
@@ -492,7 +543,7 @@ const ADMIN_GET = {
       ({ t, day: dayOf(t), own: hourEdits[t] ?? null, model: { temperatureC, icon: skyOf(code), rainChance, rainMm, windKmh, gustKmh } }));
     const message = kv.message?.value;
     const { on, deadline, hoursBefore } = { ...DEFAULTS, ...kv.reminders?.value };
-    return json({ reminders: { on, deadline, hoursBefore, channels: channelsReady(env) }, days, hours, pages, items, compare, pending, news, photos, photoOfDay: picture?.id ?? null, guestPhotos, contacts, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
+    return json({ reminders: { on, deadline, hoursBefore, channels: channelsReady(env) }, days, hours, pages, items, members, phones, compare, pending, news, photos, photoOfDay: picture?.id ?? null, guestPhotos, contacts, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
   },
 };
 
@@ -517,11 +568,63 @@ const POST = {
     return json({ ok: true }, 200, { 'Set-Cookie': `${COOKIE}=${until}.${sign(password, until)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_MS / 1000}${secure}` });
   },
   '/api/logout': async () => json({ ok: true }, 200, { 'Set-Cookie': `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0` }),
-  '/api/post': async ({ db }, body, ctx) => {
+  // Registration gives a personal code that is shown once. It is the only way back in.
+  '/api/join': async ({ db }, body, ctx, request) => {
+    if (body.website) return json({ ok: true });
+    const name = text(body.name, 30, 'שם'), plain = plainName(name);
+    if (plain.length < 2) throw new Refused('השם קצר מדי.');
+    if (/^(מנהל|המנהל|הנהלה|ההנהלה|החזאי|חזאי|ביתרweather|admin)$/.test(plain)) throw new Refused('השם הזה שמור לאתר. צריך לבחור שם אחר.');
+    await limit(db, 'members', ctx, 3, 5000);
+    const code = newCode();
+    const { results } = await db.prepare('INSERT OR IGNORE INTO members (name, plain, code, seen, who, t) VALUES (?, ?, ?, ?, ?, ?) RETURNING id').bind(name, plain, codeHash(code), ctx.now, ctx.who, ctx.now).all();
+    if (!results.length) throw new Refused('השם הזה כבר תפוס. צריך לבחור שם אחר.', 409);
+    return json({ name, code: showCode(code) }, 200, memberCookie(request, code));
+  },
+  '/api/enter': async ({ db }, body, ctx, request) => {
+    const code = cleanCode(body.code), recent = await db.prepare('SELECT COUNT(*) AS n FROM attempts WHERE who = ? AND t > ?').bind(`m${ctx.who}`, ctx.now - HOUR / 4).first();
+    if (recent.n >= 8) throw new Refused('יותר מדי ניסיונות. אפשר לנסות שוב בעוד רבע שעה.', 429);
+    const member = code.length === 12 && await db.prepare('SELECT name FROM members WHERE code = ?').bind(codeHash(code)).first();
+    if (!member) {
+      await db.prepare('INSERT INTO attempts (who, t) VALUES (?, ?)').bind(`m${ctx.who}`, ctx.now).run();
+      throw new Refused('הקוד לא נכון.', 401);
+    }
+    return json({ name: member.name }, 200, memberCookie(request, code));
+  },
+  '/api/leave': async (env, body, ctx, request) => json({ ok: true }, 200, memberCookie(request, '')),
+  // Remembers that the answers were seen.
+  '/api/seen': async ({ db }, body, ctx, request) => {
+    const member = await memberOf(db, request);
+    if (member) await db.prepare('UPDATE members SET seen = ? WHERE id = ?').bind(ctx.now, member.id).run();
+    return json({ ok: true });
+  },
+  // Turns phone notifications on for this device, or off when no topic is chosen.
+  '/api/push': async ({ db }, body, ctx, request) => {
+    const endpoint = pushAddress(body.endpoint), topics = TOPICS.filter((t) => Array.isArray(body.topics) && body.topics.includes(t));
+    if (!endpoint) throw new Refused('הדפדפן הזה לא נתמך.');
+    if (!topics.length) {
+      await db.prepare('DELETE FROM phones WHERE endpoint = ?').bind(endpoint).run();
+      return json({ topics });
+    }
+    const known = await db.prepare('SELECT 1 AS x FROM phones WHERE endpoint = ?').bind(endpoint).first();
+    if (!known) await limit(db, 'phones', ctx, 10, 5000);
+    const member = await memberOf(db, request);
+    // A new phone starts from here, and does not get what was sent before.
+    await db.prepare(`INSERT INTO phones (endpoint, topics, member, last, who, t) VALUES (?1, ?2, ?3, COALESCE((SELECT MAX(id) FROM alerts), 0), ?4, ?5)
+      ON CONFLICT (endpoint) DO UPDATE SET topics = ?2, member = ?3`).bind(endpoint, topics.join(','), member?.id ?? null, ctx.who, ctx.now).run();
+    return json({ topics });
+  },
+  // What a phone that was woken up should show.
+  '/api/push-show': async ({ db }, body) => {
+    const row = await db.prepare('SELECT a.title, a.body, a.url, a.topic FROM phones p JOIN alerts a ON a.id = p.last WHERE p.endpoint = ?').bind(pushAddress(body.endpoint) ?? '').first();
+    return json(row ?? null);
+  },
+  '/api/post': async ({ db }, body, ctx, request) => {
     // People never see this field; automatic spam fills it.
     if (body.website) return json({ ok: true });
     const parent = body.parent == null ? null : idOf(body.parent);
-    const name = text(body.name, 30, 'שם');
+    const member = await memberOf(db, request);
+    const name = member?.name ?? text(body.name, 30, 'שם');
+    if (!member && await db.prepare('SELECT 1 AS x FROM members WHERE plain = ?').bind(plainName(name)).first()) throw new Refused('השם הזה שייך למשתמש רשום. אפשר להיכנס עם הקוד האישי, או לבחור שם אחר.', 409);
     const title = parent ? '' : text(body.title, 90, 'נושא');
     const message = text(body.body, 2000, 'הודעה');
     if (parent && !(await db.prepare('SELECT id FROM posts WHERE id = ? AND ok = 1 AND parent IS NULL').bind(parent).first())) throw new Refused('הדיון לא נמצא.', 404);
@@ -531,7 +634,8 @@ const POST = {
     ]);
     if (mine.n >= 6) throw new Refused('שלחת כמה הודעות בשעה האחרונה. אפשר להמשיך עוד מעט.', 429);
     if (waiting.n >= 500) throw new Refused('יש הרבה הודעות שמחכות לאישור. כדאי לנסות שוב מאוחר יותר.', 503);
-    await db.prepare('INSERT INTO posts (parent, name, title, body, ok, who, t) VALUES (?, ?, ?, ?, 0, ?, ?)').bind(parent, name, title, message, ctx.who, ctx.now).run();
+    const { id } = await db.prepare('INSERT INTO posts (parent, name, title, body, ok, who, t) VALUES (?, ?, ?, ?, 0, ?, ?) RETURNING id').bind(parent, name, title, message, ctx.who, ctx.now).first();
+    if (member) await db.prepare('INSERT OR REPLACE INTO post_members (post, member) VALUES (?, ?)').bind(id, member.id).run();
     return json({ ok: true });
   },
 };
@@ -551,13 +655,6 @@ async function limit(db, table, ctx, mine, waiting) {
 }
 const SEASONS = ['winter', 'spring', 'summer', 'autumn'];
 Object.assign(POST, {
-  '/api/photo': async ({ db }, body, ctx) => {
-    if (body.website) return json({ ok: true });
-    const name = text(body.name, 30, 'שם'), caption = text(body.caption, 80, 'כיתוב'), data = jpeg(body.data);
-    await limit(db, 'guest_photos', ctx, 3, 50);
-    await db.prepare('INSERT INTO guest_photos (name, caption, data, who, t) VALUES (?, ?, ?, ?, ?)').bind(name, caption, data, ctx.who, ctx.now).run();
-    return json({ ok: true });
-  },
   '/api/contact': async ({ db }, body, ctx) => {
     if (body.website) return json({ ok: true });
     const name = text(body.name, 30, 'שם'), reply = text(body.reply, 80, 'דרך לחזור אליך', false), message = text(body.body, 2000, 'הודעה');
@@ -700,6 +797,25 @@ const ADMIN_POST = {
     const values = [text(body.title, 120, 'כותרת'), text(body.body, 3000, 'תוכן', false), body.pop ? 1 : 0];
     if (body.id != null) await changed(db.prepare('UPDATE news SET title = ?, body = ?, pop = CASE WHEN ? = 0 THEN 0 ELSE MAX(pop, 1) END WHERE id = ? RETURNING id').bind(...values, idOf(body.id)));
     else await db.prepare('INSERT INTO news (title, body, pop, t) VALUES (?, ?, ?, ?)').bind(...values, ctx.now).run();
+    if (body.push) await addAlert(db, { topic: 'news', title: values[0], body: values[1], url: '/news' }, ctx.now).run();
+    return json({ ok: true });
+  },
+  // Sends a news item to every phone that asked for news.
+  '/api/admin/news-push': async ({ db }, body, ctx) => {
+    const item = await changed(db.prepare('SELECT title, body FROM news WHERE id = ?').bind(idOf(body.id)));
+    await addAlert(db, { topic: 'news', ...item, url: '/news' }, ctx.now).run();
+    return json({ ok: true });
+  },
+  // A lost code cannot be read, only replaced.
+  '/api/admin/member-code': async ({ db }, body) => {
+    const code = newCode();
+    await changed(db.prepare('UPDATE members SET code = ? WHERE id = ? RETURNING id').bind(codeHash(code), idOf(body.id)));
+    return json({ code: showCode(code) });
+  },
+  // The messages stay in the forum; only the registration is removed.
+  '/api/admin/member-delete': async ({ db }, body) => {
+    const id = idOf(body.id);
+    await db.batch([db.prepare('DELETE FROM members WHERE id = ?').bind(id), db.prepare('DELETE FROM post_members WHERE member = ?').bind(id), db.prepare('UPDATE phones SET member = NULL WHERE member = ?').bind(id), db.prepare('DELETE FROM alerts WHERE member = ?').bind(id)]);
     return json({ ok: true });
   },
   '/api/admin/news-delete': async ({ db }, body) => {
@@ -753,13 +869,24 @@ const ADMIN_POST = {
     await db.batch([db.prepare('DELETE FROM photos WHERE id = ?').bind(id), db.prepare('DELETE FROM news_photos WHERE photo = ?').bind(id), db.prepare("DELETE FROM kv WHERE k = 'photoOfDay' AND v = ?").bind(String(id))]);
     return json({ ok: true });
   },
-  '/api/admin/post-approve': async ({ db }, body) => {
-    await db.prepare('UPDATE posts SET ok = 1 WHERE id = ?').bind(idOf(body.id)).run();
+  '/api/admin/post-approve': async ({ db }, body, ctx) => {
+    const id = idOf(body.id);
+    const post = await db.prepare('UPDATE posts SET ok = 1 WHERE id = ? AND ok = 0 RETURNING parent, name, body').bind(id).first();
+    if (post?.parent) {
+      // Registered visitors who took part in the discussion hear about the new answer, except the one who wrote it.
+      const others = await rows(db.prepare(`SELECT DISTINCT m.member, (SELECT title FROM posts WHERE id = ?1) AS title FROM post_members m JOIN posts p ON p.id = m.post
+        WHERE p.ok = 1 AND (p.id = ?1 OR p.parent = ?1) AND m.member NOT IN (SELECT member FROM post_members WHERE post = ?2) LIMIT 100`).bind(post.parent, id));
+      if (others.length) await db.batch(others.map((o) => addAlert(db, { topic: 'replies', member: o.member, title: `תגובה חדשה: ${o.title}`, body: `${post.name}: ${post.body}`, url: `/forum?id=${post.parent}` }, ctx.now)));
+    }
     return json({ ok: true });
   },
   '/api/admin/post-delete': async ({ db }, body) => {
     const id = idOf(body.id);
-    await db.prepare('DELETE FROM posts WHERE id = ?1 OR parent = ?1').bind(id).run();
+    await db.batch([
+      db.prepare('DELETE FROM post_members WHERE post IN (SELECT id FROM posts WHERE id = ?1 OR parent = ?1)').bind(id),
+      db.prepare('DELETE FROM alerts WHERE url = ?').bind(`/forum?id=${id}`),
+      db.prepare('DELETE FROM posts WHERE id = ?1 OR parent = ?1').bind(id),
+    ]);
     return json({ ok: true });
   },
 };

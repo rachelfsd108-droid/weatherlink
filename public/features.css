@@ -49,3 +49,12 @@ h2:has(> .ic) { display: flex; align-items: center; gap: .4em; } .post > h2 { ma
 .feel button { flex-direction: column; gap: 2px; min-width: 64px; } .feel button[aria-pressed=true] small { color: inherit; }
 .social { display: flex; flex-wrap: wrap; gap: 4px 18px; } #items .words { white-space: pre-line; } #items .post .btn { margin-top: 10px; } .tiles small { color: var(--muted); }
 #items summary .ic { vertical-align: middle; margin-inline-end: 6px; } #month { align-self: center; }
+.code { font-size: 1.4rem; font-weight: 600; letter-spacing: .08em; text-align: center; user-select: all; } .signed { color: var(--blue); font-size: .85rem; margin-inline: 8px; }
+#name[readonly] { background: var(--pale); }
+footer .wrap:has(.social) { flex-wrap: wrap; } footer .social { flex-basis: 100%; margin: 0; }
+.btn:disabled { background: var(--navy); color: var(--card); opacity: .55; }
+/* English, from left to right */
+.language { min-height: 34px; padding: 4px 10px; font-size: 13px; white-space: nowrap; flex: none; }
+[dir=ltr] :is(th, td) { text-align: left; } [dir=ltr] .facts dd { text-align: right; } [dir=ltr] .bar i { background: linear-gradient(to right, #59b6f2, #fcc21f); }
+[dir=ltr] .ic:has(> [href="#i-prev"], > [href="#i-next"]) { transform: scaleX(-1); }
+@media (max-width: 760px) { header .language .ic, [dir=ltr] header .date { display: none; } [dir=ltr] header .language { margin-inline-start: auto; } }

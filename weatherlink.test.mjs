@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toRows } from './forecast.mjs';
-import { collect, dayOf, handle, remind } from './core.mjs';
+import { collect, dayOf, handle, remind, notifyPhones } from './core.mjs';
+import { quiet } from './push.mjs';
 import { dueNow, isRest } from './notify.mjs';
 import { openDb } from './sqlite.mjs';
 import { createClient, toMetric } from './weatherlink.mjs';
@@ -288,11 +289,12 @@ test('votes: one per visitor and day, and only for days that are still ahead', a
   assert.deepEqual((await call('/api/votes')).data.season, { summer: 1 });
 });
 
-test('visitor photos and messages wait for the manager', async () => {
-  const { call, login } = site();
+test('only the manager uploads photos; older visitor photos and messages still wait', async () => {
+  const { env, call, login } = site();
   const data = Buffer.from([0xff, 0xd8, 0xff, 1]).toString('base64');
-  assert.equal((await call('/api/photo', { body: { name: 'דן', caption: 'ענן', data: 'PHN2Zz4=' } })).status, 400);
-  assert.equal((await call('/api/photo', { body: { name: 'דן', caption: 'ענן', data } })).status, 200);
+  assert.equal((await call('/api/photo', { body: { name: 'דן', caption: 'ענן', data } })).status, 404);
+  assert.equal((await call('/api/admin/photo', { body: { caption: 'ענן', data } })).status, 401);
+  await env.db.prepare("INSERT INTO guest_photos (name, caption, data, who, t) VALUES ('דן', 'ענן', ?, 'x', 1)").bind(data).run();
   assert.equal((await call('/api/photos')).data.length, 0);
   assert.equal((await call('/api/admin/guest-photo?id=1')).status, 401);
   const cookie = await login();
@@ -418,4 +420,80 @@ test('monthly report: uses the station\'s own rain count when it is higher', asy
   assert.equal((await call('/api/climate')).data.months.find((m) => m.month === '2026-05').rainMm, 40);
   assert.equal((await call('/api/report?month=2026-06')).data.rainMm, null);
   assert.equal((await call('/api/report?month=x')).status, 400);
+});
+
+test('registration: one name, a code that is shown once, and answers that are reported', async () => {
+  const { env, call, login } = site();
+  const cookieOf = (r) => r.res.headers.get('set-cookie').split(';')[0];
+  const join = (name, ip) => call('/api/join', { body: { name }, ip });
+  const dana = await join('דנה', '1.1.1.1');
+  assert.match(dana.data.code, /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  assert.equal((await join(' ד נ ה! ', '2.2.2.2')).status, 409);
+  assert.equal((await join('המנהל', '2.2.2.2')).status, 400);
+  assert.ok(!JSON.stringify(await env.db.prepare('SELECT * FROM members').all()).includes(dana.data.code.replaceAll('-', '')));
+  const d = cookieOf(dana), y = cookieOf(await join('יוסי', '2.2.2.2')), admin = await login();
+  assert.equal((await call('/api/post', { body: { name: 'דנה', title: 'א', body: 'ב' }, ip: '3.3.3.3' })).status, 409);
+  await call('/api/post', { body: { name: 'אחר', title: 'שלג?', body: 'ב' }, cookie: d });
+  await call('/api/admin/post-approve', { body: { id: 1 }, cookie: admin });
+  await call('/api/post', { body: { parent: 1, body: 'כן' }, cookie: y, ip: '2.2.2.2', now: NOW + 1000 });
+  await call('/api/admin/post-approve', { body: { id: 2 }, cookie: admin, now: NOW + 2000 });
+  const { thread, replies } = (await call('/api/thread?id=1')).data;
+  assert.deepEqual([thread.name, thread.member, replies[0].name], ['דנה', 1, 'יוסי']);
+  assert.equal((await call('/api/member', { cookie: d })).data.threads[0].fresh, 1);
+  assert.equal((await call('/api/member', { cookie: y })).data.threads[0].fresh, 0);
+  assert.deepEqual((await env.db.prepare('SELECT member FROM alerts').all()).results.map((a) => a.member), [1]);
+  // A new code ends the old login.
+  const { code } = (await call('/api/admin/member-code', { body: { id: 1 }, cookie: admin })).data;
+  assert.equal((await call('/api/member', { cookie: d })).data.member, null);
+  assert.equal((await call('/api/enter', { body: { code: dana.data.code } })).status, 401);
+  assert.equal((await call('/api/enter', { body: { code: code.toLowerCase() } })).data.name, 'דנה');
+  for (let i = 0; i < 8; i++) await call('/api/enter', { body: { code: 'x' } });
+  assert.equal((await call('/api/enter', { body: { code } })).status, 429);
+  assert.equal((await call('/api/admin/member-delete', { body: { id: 1 } })).status, 401);
+});
+
+test('phone notifications: only known services, signed, once, and never on Shabbat', async () => {
+  const { env, call, login } = site();
+  const phone = 'https://fcm.googleapis.com/fcm/send/abc', gone = 'https://web.push.apple.com/x';
+  const on = (endpoint, topics) => call('/api/push', { body: { endpoint, topics } });
+  for (const bad of ['https://example.com/x', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.example.com/x', 'https://fcm.googleapis.com:8443/x']) assert.equal((await on(bad, ['news'])).status, 400);
+  const { key } = (await call('/api/push')).data;
+  assert.equal((await call('/api/push')).data.key, key);
+  await on(phone, ['news']);
+  await on(gone, ['news', 'rain']);
+  const sent = [];
+  env.fetchImpl = async (url, init) => { sent.push([String(url), init]); return new Response(null, { status: url === gone ? 410 : 201 }); };
+  const cookie = await login(), weekday = Date.parse('2026-05-12T09:00:00Z');
+  await call('/api/admin/news', { body: { title: 'סערה', body: 'בערב', push: true }, cookie, now: weekday });
+  await notifyPhones(env, weekday);
+  await notifyPhones(env, weekday + 300_000);
+  assert.equal(sent.length, 2);
+  const [, t, k] = sent[0][1].headers.Authorization.match(/^vapid t=(.+), k=(.+)$/), [head, claims, mark] = t.split('.');
+  assert.equal(k, key);
+  assert.equal(JSON.parse(Buffer.from(claims, 'base64url')).aud, new URL(sent[0][0]).origin);
+  const pub = await crypto.subtle.importKey('raw', Buffer.from(key, 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  assert.ok(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, Buffer.from(mark, 'base64url'), Buffer.from(`${head}.${claims}`)));
+  assert.equal((await call('/api/push-show', { body: { endpoint: phone } })).data.title, 'סערה');
+  assert.equal((await call('/api/push-show', { body: { endpoint: gone } })).data, null);
+  // Friday evening and Shabbat are silent; it goes out after Shabbat ends.
+  const friday = Date.parse('2026-05-15T13:00:00Z');
+  await call('/api/admin/news-push', { body: { id: 1 }, cookie, now: friday + 6 * 3_600_000 });
+  await notifyPhones(env, friday + 6 * 3_600_000);
+  await notifyPhones(env, friday + 24 * 3_600_000);
+  assert.equal(sent.length, 2);
+  await notifyPhones(env, friday + 29 * 3_600_000);
+  assert.equal(sent.length, 3);
+  const sunset = friday + 3.5 * 3_600_000;
+  assert.deepEqual([quiet(friday, [sunset]), quiet(sunset - 1_800_000, [sunset]), quiet(weekday)], [false, true, false]);
+  await on(phone, []);
+  assert.equal((await env.db.prepare('SELECT COUNT(*) AS n FROM phones').first()).n, 0);
+});
+
+test('rain that starts after dry hours is announced once', async () => {
+  const { env } = site();
+  const base = env.fetchImpl;
+  let at = NOW;
+  env.fetchImpl = async (url) => (new URL(url).pathname.includes('/current') ? Response.json({ sensors: [{ data: [{ ts: at / 1000, temp: 50, rain_rate_last_mm: 2 }] }] }) : base(url));
+  for (const add of [0, 1, 2]) { at = NOW + add * 900_000; await collect(env, at); }
+  assert.deepEqual((await env.db.prepare('SELECT topic FROM alerts').all()).results.map((a) => a.topic), ['rain']);
 });
