@@ -504,7 +504,6 @@ const RULES = [
   ['(זריחה|שקיעה) (\\d\\d:\\d\\d)', (x, h) => `${t(x)} ${h}`], [`(ראות|קרינה) (${N}.*)`, (x, v) => `${t(x)} ${t(v)}`], ['היום ([^,]+)\\.', (d) => `Today is ${d}.`],
   ['(.+) – (ביתר WEATHER מביאה.+)', (a, b) => `${t(a)} – ${t(b)}`], ['(.+), (לפני \\d+ דקות)', (a, w) => `${a}, ${t(w)}`],
   ['לפני (\\d+) דקות', (n) => `${n} minutes ago`], ['היום, (\\d\\d:\\d\\d)', (n) => `today, ${n}`],
-  ['(.+) ב-(\\d\\d:\\d\\d)', (d, h) => `${low(t(d)).replace(/^(sun|mon|tues|wednes|thurs|fri|satur)day/, (x) => x[0].toUpperCase() + x.slice(1))} at ${h}`],
   ['(.+ ב-\\d\\d:\\d\\d) עד (\\d\\d:\\d\\d)', (a, b) => `${t(a)} until ${b}`],
   ['עודכן:? (.+)', (x) => `Updated ${low(t(x))}`], ['(\\d+) תגובות', (n) => `${n} replies`], ['(\\d+) תגובות חדשות', (n) => `${n} new replies`], ['תגובה אחרונה: (.+)', (x) => `Last reply: ${low(t(x))}`],
   ['המדידות באתר נשמרות מאז (.+)\\.', (d) => `Measurements on the site are kept since ${d}.`], ['מאז (.+), היום שבו האתר התחיל לשמור מדידות\\.', (d) => `Since ${d}, the day the site began keeping measurements.`],
@@ -528,6 +527,7 @@ const RULES = [
   ['בתחזית מופיע שלג: (.+)\\. כדאי לבדוק שוב ככל שמתקרבים\\.', (x) => `Snow appears in the forecast: ${x}. Check again as it gets closer.`], ['(.+), (\\d+) אהבו, (\\d+) לא', (a, u, d) => `${a}, ${u} liked, ${d} did not`],
   [`בעשר השנים האחרונות היה כאן חם בממוצע ב-${N} מעלות לעומת השנים (\\d+) עד (\\d+)\\.`, (n, a, b) => `The last ten years were on average ${n} degrees warmer here than ${a} to ${b}.`], ['טמפרטורה שנתית ממוצעת, (\\d+) עד (\\d+)\\. חצים ימינה ושמאלה למעבר בין שנים', (a, b) => `Average yearly temperature, ${a} to ${b}. Left and right arrows move between years`],
   ['([\\d.]+) עד ([\\d.]+)', (a, b) => `${a} to ${b}`], ['חסר: (.+)\\.', (x) => `Missing: ${low(t(x))}.`], ['(.+): אפשר עד (\\d+) תווים\\.', (x, n) => `${t(x)}: up to ${n} characters.`],
+  ['(.+) ב-(\\d\\d:\\d\\d)', (d, h) => `${low(t(d)).replace(/^(sun|mon|tues|wednes|thurs|fri|satur)day/, (x) => x[0].toUpperCase() + x.slice(1))} at ${h}`],
 ].map(([pattern, build]) => [new RegExp(`^${pattern}$`, 's'), build]);
 
 const HEBREW = /[א-ת]/;
