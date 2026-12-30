@@ -216,23 +216,15 @@ function renderMeasured(c, sun) {
   $('measured').replaceChildren(...rows.map(([ic, name, v]) => el('div', null, {}, withIcon('dt', ic, name), el('dd', v))));
 }
 
-let ticker = 0;
 function renderNews(news) {
   $('newsSection').hidden = !news.length;
-  $('ticker').hidden = !news.length;
-  $('news').replaceChildren(...news.slice(0, 5).map((n) => {
+  $('news').replaceChildren(...news.slice(0, 3).map((n) => {
     const li = el('li', null, {}, icon('news'));
     if (n.body) li.append(el('details', null, {}, el('summary', n.title), el('p', n.body)));
     else li.append(el('b', n.title));
     li.append(withIcon('small', 'clock', ago(n.t)));
     return li;
   }));
-  clearInterval(ticker);
-  if (!news.length) return;
-  let i = 0;
-  const turn = () => { $('tick').textContent = news[i++ % Math.min(news.length, 5)].title; };
-  turn();
-  ticker = setInterval(turn, 6_000);
   popups(news);
 }
 function renderCommunity({ threads, photos }) {
@@ -322,6 +314,35 @@ async function loadCharts(measuredAt) {
   if (first) $('note').textContent = `הנתונים כאן מתחילים ב-${stamp(first)}. הגרפים יתמלאו עם הזמן.`;
 }
 
+// Below the sky there is one thing at a time. A link to a section opens the view that holds it.
+const VIEWS = { days: ['calendar', 'ימים'], hours: ['clock', 'שעות'], today: ['bulb', 'היום בחוץ'], station: ['station', 'מהתחנה'], people: ['chat', 'קהילה'] };
+function openView(name) {
+  for (const b of $('views').children) {
+    const on = b.id === `t-${name}`;
+    b.setAttribute('aria-selected', on);
+    b.tabIndex = on ? 0 : -1;
+    $(b.id.replace('t-', 'v-')).hidden = !on;
+  }
+}
+$('views').append(...Object.entries(VIEWS).map(([name, [ic, words]]) => {
+  const b = withIcon('button', ic, words, { type: 'button', role: 'tab', id: `t-${name}`, 'aria-controls': `v-${name}` });
+  b.addEventListener('click', () => openView(name));
+  return b;
+}));
+$('views').addEventListener('keydown', (e) => {
+  const all = [...$('views').children], step = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
+  if (!step) return;
+  const next = all.at((all.indexOf(e.target) + (document.dir === 'ltr' ? -step : step)) % all.length);
+  next.click();
+  next.focus();
+});
+openView('days');
+function follow() {
+  const at = location.hash && document.getElementById(location.hash.slice(1)), view = at && at.closest('.view');
+  if (view) openView(view.id.slice(2));
+  if (at) at.scrollIntoView();
+}
+addEventListener('hashchange', follow);
 let arrived = false;
 async function load() {
   let data;
@@ -340,7 +361,7 @@ async function load() {
   extras(data);
   loadCharts(data.current?.measuredAt);
   // Sections appear only now, so a link from another page scrolls here.
-  if (!arrived && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  if (!arrived) follow();
   arrived = true;
 }
 const buttons = document.querySelectorAll('[data-hours]');

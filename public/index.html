@@ -27,7 +27,6 @@
     </div>
     <div class="note"><h1 id="headline">מזג האוויר בביתר עילית</h1><p class="say" id="say"></p><p class="by" id="by"></p><div class="wear" id="wear" hidden></div></div>
     <div class="next" id="next" hidden><div><h2 data-ic="clock">בקרוב</h2><ul id="soon"></ul></div><a class="shot" id="shot" href="#photoDay" hidden></a></div>
-    <div class="ticker" id="ticker" hidden><b data-ic="news">חדשות</b><span id="tick"></span></div>
   </div>
   <div class="facts-row" id="stats"></div>
   <div class="ribbon" id="ribbon" hidden><div id="curve"></div><input type="range" id="hourPick" min="0" value="0" aria-label="שעה בתחזית" title="גוררים על הקו כדי לראות כל שעה"></div>
@@ -35,19 +34,9 @@
 <script src="/icons.js"></script>
 <script src="/icons-more.js"></script>
 <script src="/base.js"></script>
-<main class="wrap board">
-<p class="slogan"><b>לא צריך לנחש מה קורה בחוץ</b> – ביתר WEATHER מביאה את השמיים אליכם, עם נתוני אמת מכל רגע ומכל שינוי במזג האוויר</p>
-<div id="firstSlot" hidden></div>
-<section id="mattersSection" hidden><h2 data-ic="now">מה חשוב עכשיו</h2><ul class="matters card" id="matters"></ul></section>
-<section id="timesSection" hidden><h2 data-ic="ok">זמן טוב ל…</h2><div class="times"><div class="card"><h3 data-ic="up">עכשיו זה זמן טוב</h3><ul id="good"></ul></div><div class="card"><h3 data-ic="down">עדיף לחכות</h3><ul id="bad"></ul></div></div></section>
-<section id="adviceSection" hidden><h2 data-ic="bulb">מה מתאים היום</h2><dl class="tiles" id="advice"></dl></section>
-<div class="side">
-<div>
-<section id="hourlySection" hidden>
-  <h2 data-ic="clock">השעות הקרובות<a class="source" href="https://open-meteo.com/" rel="noopener" title="Weather data by Open-Meteo.com" aria-label="Weather data by Open-Meteo.com"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg></a></h2>
-  <div class="ranges" id="tabs" role="group" aria-label="מה להציג"></div>
-  <div class="scroll" tabindex="0" role="region" aria-label="שעות, אפשר לגלול לצדדים"><ol class="hourly" id="hourly"></ol></div>
-</section>
+<main class="wrap">
+<div class="views" id="views" role="tablist" aria-label="מה להציג"></div>
+<div class="view" id="v-days" role="tabpanel" aria-labelledby="t-days" hidden>
 <section id="daysSection" hidden>
   <h2 data-ic="calendar">הימים הקרובים<a class="source" href="https://open-meteo.com/" rel="noopener" title="Weather data by Open-Meteo.com" aria-label="Weather data by Open-Meteo.com"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg></a></h2>
   <ol class="days" id="days"></ol>
@@ -55,22 +44,35 @@
   <a class="btn" data-ic="calendar" href="/archive">לארכיון המלא</a>
 </section>
 </div>
-<div>
-<section id="newsSection" hidden><h2 data-ic="news">חדשות</h2><ul class="list card" id="news"></ul></section>
-<section><h2 data-ic="part">שעון עונות</h2><div class="season card" id="season"></div></section>
-<section><h2 data-ic="chat">מדברים בפורום</h2><ul class="list card" id="threads"></ul><a class="btn" href="/forum" data-ic="pencil">לכתוב בפורום</a></section>
+<div class="view" id="v-hours" role="tabpanel" aria-labelledby="t-hours" hidden>
+<section id="hourlySection" hidden>
+  <h2 data-ic="clock">השעות הקרובות<a class="source" href="https://open-meteo.com/" rel="noopener" title="Weather data by Open-Meteo.com" aria-label="Weather data by Open-Meteo.com"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg></a></h2>
+  <div class="ranges" id="tabs" role="group" aria-label="מה להציג"></div>
+  <div class="scroll" tabindex="0" role="region" aria-label="שעות, אפשר לגלול לצדדים"><ol class="hourly" id="hourly"></ol></div>
+</section>
 </div>
+<div class="view" id="v-today" role="tabpanel" aria-labelledby="t-today" hidden>
+<section id="mattersSection" hidden><h2 data-ic="now">מה חשוב עכשיו</h2><ul class="matters card" id="matters"></ul></section>
+<section id="adviceSection" hidden><h2 data-ic="bulb">מה מתאים היום</h2><dl class="tiles" id="advice"></dl></section>
+<section id="timesSection" hidden><h2 data-ic="ok">זמן טוב ל…</h2><div class="times"><div class="card"><h3 data-ic="up">עכשיו זה זמן טוב</h3><ul id="good"></ul></div><div class="card"><h3 data-ic="down">עדיף לחכות</h3><ul id="bad"></ul></div></div></section>
 </div>
+<div class="view" id="v-station" role="tabpanel" aria-labelledby="t-station" hidden>
 <section id="measuredSection" hidden><h2 data-ic="station">עוד מהתחנה</h2><dl class="facts card" id="measured"></dl></section>
 <section><h2 data-ic="chart" id="monthTitle">החודש אצלנו</h2><dl class="tiles" id="month"></dl><a class="btn" data-ic="trophy" href="/climate">לממוצעים ולשיאים</a></section>
-<section id="photosSection" hidden><h2 data-ic="camera">תמונות מהשטח</h2><div class="photos" id="photos"></div><a class="btn" href="/photos" data-ic="camera">לכל התמונות</a></section>
 <section id="chartsSection">
   <h2 data-ic="chart">גרפים</h2>
   <div class="ranges" role="group" aria-label="טווח זמן"><button data-hours="24" aria-pressed="true" data-ic="clock">יממה</button><button data-hours="168" aria-pressed="false" data-ic="calendar">שבוע</button><button data-hours="720" aria-pressed="false" data-ic="calendar">חודש</button></div>
   <p class="lead" id="note" hidden></p>
   <div class="charts" id="charts"></div>
 </section>
-<section id="arrangeSection"><h2 data-ic="layout">סידור הדף</h2><p class="lead">מה יופיע ראשון בכל כניסה מהמכשיר הזה.</p><div class="ranges" id="arrange" role="group" aria-label="מה ראשון"></div></section>
+<section><h2 data-ic="part">שעון עונות</h2><div class="season card" id="season"></div></section>
+</div>
+<div class="view" id="v-people" role="tabpanel" aria-labelledby="t-people" hidden>
+<section><h2 data-ic="chat">מדברים בפורום</h2><ul class="list card" id="threads"></ul><a class="btn" href="/forum" data-ic="pencil">לכתוב בפורום</a></section>
+<section id="photosSection" hidden><h2 data-ic="camera">תמונות מהשטח</h2><div class="photos" id="photos"></div><a class="btn" href="/photos" data-ic="camera">לכל התמונות</a></section>
+</div>
+<section id="newsSection" hidden><h2 data-ic="news">חדשות</h2><ul class="list card" id="news"></ul></section>
+<p class="slogan"><b>לא צריך לנחש מה קורה בחוץ</b> – ביתר WEATHER מביאה את השמיים אליכם, עם נתוני אמת מכל רגע ומכל שינוי במזג האוויר</p>
 </main>
 <script src="/scene.js"></script>
 <script src="/extra.js"></script>

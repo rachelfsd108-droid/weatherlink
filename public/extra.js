@@ -26,7 +26,8 @@ function renderWear(c, votes, today, stale) {
   $('wear').hidden = feels === null;
   if (feels === null) return;
   const [, , words] = wear(feels);
-  $('wear').replaceChildren(wearIcon(feels), el('b', words + (c.rainRateMmH > 0 ? ', ומטרייה' : '')), voteButtons('wear', today, votes, 'ההמלצה מתאימה?'));
+  $('wear').replaceChildren(wearIcon(feels), el('b', words + (c.rainRateMmH > 0 ? ', ומטרייה' : '')));
+  $('advice').firstChild?.append(voteButtons('wear', today, votes, 'ההמלצה מתאימה?'));
 }
 
 // Dust levels by PM10, in micrograms per cubic metre.
@@ -202,34 +203,6 @@ function renderSeason(today) {
   dial.append(svg('path', { d: `M100 100L${point(angle, 54)}`, stroke: 'var(--ink)', 'stroke-width': 6, 'stroke-linecap': 'round' }), svg('circle', { cx: 100, cy: 100, r: 9, fill: 'var(--sun)', stroke: 'var(--ink)', 'stroke-width': 4 }));
   $('season').replaceChildren(dial, el('b', name), el('p', words));
 }
-
-// The visitor picks what comes first; the choice stays in this browser.
-const FIRST = { now: ['now', 'מה קורה עכשיו', null], hourly: ['clock', 'תחזית שעתית', 'hourlySection'], days: ['calendar', 'תחזית יומית', 'daysSection'] };
-function arrange(choice) {
-  document.body.dataset.first = choice;
-  const id = FIRST[choice][2], main = document.querySelector('main'), slot = $('firstSlot');
-  for (const [k, home] of Object.entries(homes)) if ($(k).parentNode === slot) home.after($(k));
-  if (id) slot.append($(id));
-  slot.hidden = !id;
-  main.prepend(slot);
-}
-const homes = {};
-(function layout() {
-  for (const id of ['hourlySection', 'daysSection']) { homes[id] = document.createComment(id); $(id).before(homes[id]); }
-  let choice = store.get('first');
-  if (!Object.hasOwn(FIRST, choice ?? '')) choice = 'now';
-  $('arrange').append(...Object.entries(FIRST).map(([k, [ic, name]]) => {
-    const b = withIcon('button', ic, name, { type: 'button', 'aria-pressed': k === choice });
-    b.addEventListener('click', () => {
-      [...$('arrange').children].forEach((x) => x.setAttribute('aria-pressed', x === b));
-      store.set('first', k);
-      arrange(k);
-      scrollTo({ top: 0, behavior: 'smooth' });
-    });
-    return b;
-  }));
-  arrange(choice);
-})();
 
 // Pictures beside the news, a link to older news, and the picture of the day. Safe to run on every refresh.
 function renderPictures({ news, photoOfDay: p, today }) {
