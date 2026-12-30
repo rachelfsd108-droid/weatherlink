@@ -10,7 +10,7 @@
 .times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .times .card { padding: 4px 0; }
 .times ul { list-style: none; padding: 0; margin-top: 10px; display: flex; flex-wrap: wrap; gap: 2px 22px; }
 .times li { display: flex; align-items: center; gap: 6px; padding: 4px 0; font-size: 13px; } .times li .ic { width: 19px; height: 19px; color: var(--navy); }
-#bad li { background: #f1f4f8; color: var(--muted); } #bad .ic { color: inherit; --tint: transparent; }
+#bad li { color: var(--muted); }
 #hourly .val { display: block; margin: 4px auto; } #hourly svg.val { width: 24px; height: 24px; color: var(--navy); }
 .days .more { grid-column: 1 / -1; }
 /* The arrow at the end of a day opens its details; the words stay for screen readers. */
@@ -55,6 +55,6 @@ footer .wrap:has(.social) { flex-wrap: wrap; } footer .social { flex-basis: 100%
 .btn:disabled { background: var(--navy); color: var(--card); opacity: .55; }
 /* English, from left to right */
 .head .language { background: none; border: 0; color: #fff; } .head .language:hover:not(:disabled) { background: #ffffff14; } .language { min-height: 34px; padding: 4px 10px; font-size: 13px; white-space: nowrap; flex: none; }
-[dir=ltr] :is(th, td) { text-align: left; } [dir=ltr] .facts dd { text-align: right; } [dir=ltr] .bar i { background: linear-gradient(to right, #59b6f2, #fcc21f); }
+[dir=ltr] :is(th, td) { text-align: left; } [dir=ltr] .facts dd { text-align: right; } 
 [dir=ltr] .ic:has(> [href="#i-prev"], > [href="#i-next"]) { transform: scaleX(-1); }
 @media (max-width: 760px) { header .language .ic, [dir=ltr] header .date { display: none; } [dir=ltr] header .language { margin-inline-start: auto; } }

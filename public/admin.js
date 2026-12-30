@@ -246,7 +246,7 @@ screens.forEach((node, i) => {
   node.dataset.screen ??= `more${i}`;
 });
 // Where each thing written here shows on the site.
-const PLACES = { forecast: ['/#daysSection', 'דף הבית, "הימים הקרובים"'], hours: ['/#hourlySection', 'דף הבית, "השעות הקרובות"'], message: ['/', 'ראש דף הבית'], news: ['/news', 'דף החדשות ודף הבית'], photos: ['/photos', 'דף התמונות'], pages: ['/', 'התפריט, "דפים נוספים"'], items: ['/more', 'דף "לראות ולקרוא", ובתפריט'],
+const PLACES = { forecast: ['/#daysSection', 'דף הבית, "הימים הקרובים"'], hours: ['/#hourlySection', 'דף הבית, "השעות הקרובות"'], message: ['/', 'ראש דף הבית'], news: ['/news', 'דף החדשות ודף הבית'], photos: ['/photos', 'דף התמונות'], pages: ['/tips', 'התפריט, "מידע ועזרה"'], items: ['/more', 'דף "לראות ולקרוא", ובתפריט'],
   pending: ['/forum', 'הפורום, אחרי אישור'], guests: ['/photos', 'דף התמונות, אחרי אישור'], contacts: [null, 'רק כאן'], forum: ['/forum', 'הפורום'], members: ['/join', 'דף ההרשמה'], compare: [null, 'רק כאן'], reminders: [null, 'רק כאן'] };
 const place = (key, before = '') => { const [href, name] = PLACES[key] ?? []; return !name ? null : href ? withIcon('a', 'eye', before + name, { href, class: 'see' }) : withIcon('span', 'lock', name, { class: 'see' }); };
 for (const n of screens) if (PLACES[n.dataset.screen]?.[0]) n.querySelector('h2').after(place(n.dataset.screen, 'מופיע באתר: '));

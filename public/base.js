@@ -2,13 +2,16 @@
 const SITE = { name: 'ביתר WEATHER', slogan: 'לא צריך לנחש מה קורה בחוץ', about: 'ביתר WEATHER מביאה את השמיים אליכם, עם נתוני אמת מכל רגע ומכל שינוי במזג האוויר' };
 // The public page of the station that measures the current weather.
 const STATION_URL = 'https://www.weatherlink.com/';
-// The menu of all options, in groups of [address, name, icon]. The home page is always first, so it is not listed.
+// The menu: a few topics, each with an icon and its pages. The first page opens the topic, and the others are tabs at the top of the page.
 const MENU = [
-  ['תחזית', [['/#adviceSection', 'מה מתאים היום', 'bulb'], ['/#hourlySection', 'שעתי', 'clock'], ['/#daysSection', 'יומי', 'calendar'], ['/cities', 'הארץ והעולם', 'globe'], ['/votes', 'תחזיות אהובות', 'heart']]],
-  ['מה קורה עכשיו', [['/#measuredSection', 'עכשיו בפירוט', 'station'], ['/radar', 'מכ"ם גשם', 'radar'], ['/radar#sat', 'לוויין', 'satellite'], ['/rain', 'גשם', 'rain'], ['/news', 'חדשות', 'news'], ['/#chartsSection', 'גרפים', 'chart']]],
-  ['מה היה', [['/archive', 'ארכיון', 'calendar'], ['/climate', 'ממוצעים ושיאים', 'trophy'], ['/rain#seasonsBox', 'עונות גשם', 'drop'], ['/reports', 'דוחות חודשיים', 'page'], ['/snow', 'שלג', 'snowman'], ['/warming', 'התחממות', 'warm']]],
-  ['קהילה', [['/forum', 'פורום', 'chat'], ['/photos', 'תמונות', 'camera'], ['/photos#day', 'תמונת היום', 'sun'], ['/#feelSection', 'איך ההרגשה בחוץ', 'temp'], ['/join', 'הרשמה וכניסה', 'user'], ['/votes#poll-box', 'העונה הכי טובה', 'part']]],
-  ['עוד באתר', [['/alerts', 'התראות לטלפון', 'bell'], ['/tips', 'טיפים ומיתוסים', 'question'], ['/blessings', 'ברכות ותפילות', 'book'], ['/#arrangeSection', 'סידור הדף', 'layout'], ['/about', 'אודות', 'info'], ['/contact', 'צרו קשר', 'mail']]],
+  ['עכשיו', 'now', [['/', 'עכשיו']]],
+  ['מכ"ם וגשם', 'radar', [['/radar', 'מכ"ם ולוויין'], ['/rain', 'גשם'], ['/snow', 'שלג']]],
+  ['ארכיון ושיאים', 'calendar', [['/archive', 'ארכיון'], ['/climate', 'ממוצעים ושיאים'], ['/reports', 'דוחות חודשיים'], ['/warming', 'התחממות']]],
+  ['הארץ והעולם', 'globe', [['/cities', 'הארץ והעולם']]],
+  ['חדשות', 'news', [['/news', 'חדשות']]],
+  ['תמונות', 'camera', [['/photos', 'תמונות']]],
+  ['פורום', 'chat', [['/forum', 'פורום'], ['/votes', 'תחזיות אהובות'], ['/join', 'הרשמה וכניסה']]],
+  ['מידע ועזרה', 'info', [['/tips', 'טיפים ומיתוסים'], ['/blessings', 'ברכות ותפילות'], ['/alerts', 'התראות לטלפון'], ['/contact', 'צרו קשר'], ['/about', 'אודות']]],
 ];
 // What the manager can add: name and icon of each kind.
 const ITEM_KINDS = { live: ['שידור חי', 'camera'], video: ['סרטונים', 'eye'], route: ['מסלולי ריצה', 'run'], faq: ['שאלות ותשובות', 'question'], social: ['רשתות חברתיות', 'globe'] };
@@ -83,9 +86,15 @@ function svg(tag, attrs, text) {
   if (text !== undefined) node.textContent = text;
   return node;
 }
+// Every icon has the color of its subject: water is blue, wind is teal, the sun is amber. The shades are in style.css.
+const HUE = Object.fromEntries(Object.entries({
+  water: 'drop humid umbrella radar snowman frost globe', wind: 'breeze gust plant window cool satellite', sunny: 'bulb now sunrise sunset uv stars trophy camera picnic lock',
+  heat: 'temp heater fire warm heart bell coat jacket news', leaf: 'ok up hike run bike swing calendar book', plum: 'chat clock gauge trend chart user page question laundry car info',
+}).flatMap(([hue, names]) => names.split(' ').map((name) => [name, hue])));
 function icon(name, label) {
   const root = svg('svg', label ? { class: 'ic', role: 'img', 'aria-label': label } : { class: 'ic', 'aria-hidden': 'true' });
   root.append(svg('use', { href: `#i-${name}` }));
+  if (HUE[name]) root.style.color = `var(--${HUE[name]})`;
   return root;
 }
 
@@ -132,22 +141,18 @@ function clothing(f) {
   const link = ([href, name, ic]) => withIcon('a', ic, name, here === href ? { href, 'aria-current': 'page' } : { href });
   // The logo stands by itself at the top of every page. The menu is at the side; a phone has a short bar at the bottom instead.
   const brand = el('a', null, { class: 'brand', href: '/' }, icon('logo'), el('b', SITE.name));
-  // All the options: always at the side on a computer and a tablet, and a drawer on a phone. It folds to icons only.
-  const side = el('aside', null, { class: 'sidebar', id: 'sidebar' },
-    el('nav', null, { 'aria-label': 'כל האפשרויות' }, link(['/', 'עכשיו', 'now']), ...MENU.map(([title, links], i) => el('section', null, {}, withIcon('b', ['trend', 'station', 'calendar', 'chat'][i] ?? 'layout', title), ...links.map(link)))));
-  // Pages that the manager wrote join the menu by themselves.
-  api('/api/pages').then((pages) => {
-    if (!pages.length) return;
-    const at = `${here}${location.search}`;
-    side.querySelector('nav').append(el('section', null, {}, withIcon('b', 'page', 'דפים נוספים'), ...pages.map(({ id, title }) => {
-      const href = `/page?id=${id}`;
-      return withIcon('a', 'page', title, at === href ? { href, 'aria-current': 'page' } : { href });
-    })));
-  }).catch(() => {});
-  // The manager's own content joins the menu once there is any, and the social links go to the bottom of the page.
+  // The topics are always at the side on a computer and a tablet, and in a drawer on a phone. The menu folds to icons only.
+  const topic = MENU.find(([, , pages]) => pages.some(([href]) => href === here));
+  const list = el('nav', null, { 'aria-label': 'תפריט' }, ...MENU.map((t) => withIcon('a', t[1], t[0], { href: t[2][0][0], ...(t === topic && { 'aria-current': here === t[2][0][0] ? 'page' : 'true' }) })));
+  const side = el('aside', null, { class: 'sidebar', id: 'sidebar' }, list);
+  // The pages of this topic, in one line at the top.
+  const page = ([href, name]) => el('a', name, `${here}${location.search}` === href || here === href ? { href, 'aria-current': 'page' } : { href });
+  const around = el('nav', null, { class: 'around wrap', 'aria-label': topic?.[0] ?? '' }, ...(topic?.[2].length > 1 ? topic[2].map(page) : []));
+  // Pages that the manager wrote join the last topic by themselves.
+  if (here === '/page' || topic === MENU.at(-1)) api('/api/pages').then((pages) => around.append(...pages.map(({ id, title }) => page([`/page?id=${id}`, title])))).catch(() => {});
+  // The manager's own content gets a place in the menu once there is any, and the social links go to the bottom of the page.
   api('/api/items').then((items) => {
-    const kinds = Object.entries(ITEM_KINDS).filter(([kind]) => kind !== 'social' && items.some((i) => i.kind === kind));
-    if (kinds.length) side.querySelector('nav').append(el('section', null, {}, withIcon('b', 'eye', 'לראות ולקרוא'), ...kinds.map(([kind, [name, ic]]) => link([`/more#${kind}`, name, ic]))));
+    if (items.some((i) => i.kind !== 'social')) list.lastChild.before(withIcon('a', 'eye', 'לראות ולקרוא', here === '/more' ? { href: '/more', 'aria-current': 'page' } : { href: '/more' }));
     const social = items.filter((i) => i.kind === 'social');
     if (social.length) document.querySelector('footer .wrap')?.append(el('p', null, { class: 'social' }, ...social.map((i) => withIcon('a', 'globe', i.title, { href: i.url, rel: 'noopener' }))));
   }).catch(() => {});
@@ -155,9 +160,12 @@ function clothing(f) {
   const shade = el('div', null, { class: 'shade' });
   const root = document.documentElement, fold = withIcon('button', 'menu', 'סגירת התפריט', { type: 'button', class: 'fold' });
   const folding = (on) => { root.classList.toggle('folded', on); fold.setAttribute('aria-expanded', !on); fold.title = on ? 'פתיחת התפריט' : ''; };
-  let folded = innerWidth < 1200;
+  let folded = innerWidth < 1100;
   folded = (store.get('folded') ?? (folded ? '1' : '0')) === '1';
   fold.addEventListener('click', () => {
+    // It glides only when the visitor opens or folds it, never while the page loads.
+    root.classList.add('gliding');
+    setTimeout(() => root.classList.remove('gliding'), 400);
     folding(!root.classList.contains('folded'));
     store.set('folded', root.classList.contains('folded') ? '1' : '0');
   });
@@ -198,15 +206,15 @@ function clothing(f) {
     url.searchParams.delete('lang');
     if (url.href === location.href) location.reload(); else location.replace(url);
   });
-  $('header').append(brand, el('p', SITE.slogan, { class: 'motto' }), withIcon('p', 'calendar', `${longWeekday(Date.now())}, ${hebrewDate(Date.now())}`, { class: 'date' }), language, ...(manager ? [withIcon('a', 'lock', 'חזרה לניהול', { class: 'btn cross', href: '/admin' })] : []), el('nav', null, { 'aria-label': 'ראשי' }, toggle, home, ...tabs));
+  $('header').append(brand, el('p', SITE.slogan, { class: 'motto' }), withIcon('p', 'calendar', `${longWeekday(Date.now())}, ${hebrewDate(Date.now())}`, { class: 'date' }), language, el('nav', null, { 'aria-label': 'ראשי' }, toggle, home, ...tabs));
   root.classList.add('sided');
   folding(folded);
-  document.body.append(side, shade);
+  document.body.append(side, shade, ...(here === '/' || here === '/admin' ? [] : [around]));
   document.title = document.title ? `${document.title} | ${SITE.name}` : SITE.name;
   // The way in for the manager is always here, but faint on purpose. The password is the real guard.
   addEventListener('DOMContentLoaded', () => {
     document.body.append(el('footer', null, {}, el('div', null, { class: 'wrap' },
-      withIcon('span', 'station', `${SITE.slogan} – ${SITE.about}`), el('a', null, { href: '/admin', class: 'manage', 'aria-label': 'ניהול האתר', title: 'ניהול האתר' }, icon('lock')))));
+      withIcon('span', 'station', `${SITE.slogan} – ${SITE.about}`), el('a', null, { href: '/admin', class: 'manage', 'aria-label': 'ניהול האתר', title: 'ניהול האתר' }, ...(manager ? ['ניהול'] : []), icon('lock')))));
   });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 })();
