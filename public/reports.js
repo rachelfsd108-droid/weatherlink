@@ -1,7 +1,7 @@
 const monthName = (m) => fmt({ month: 'long', year: 'numeric' })(noon(`${m}-15`));
 const shift = (m, n) => { const d = new Date(`${m}-15T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
 let month = dayKey(Date.now()).slice(0, 7);
-const tile = (ic, name, value, small) => el('div', null, {}, withIcon('dt', ic, name), el('dd', value), ...(small ? [el('small', small)] : []));
+const tile = (ic, name, value, small) => el('div', null, {}, withIcon('dt', ic, name), el('dd', value, {}, ...(small ? [el('small', small)] : [])));
 const best = (days, key, sign) => days.filter((d) => d[key] !== null).reduce((a, b) => (!a || (b[key] - a[key]) * sign > 0 ? b : a), null);
 const dated = (d) => `${weekday(d.day)}, ${shortDate(noon(d.day))}`;
 

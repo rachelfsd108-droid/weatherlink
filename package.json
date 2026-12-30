@@ -4,5 +4,5 @@
   "type": "module",
   "scripts": { "start": "node server.mjs", "test": "node --test", "check": "node check-all.mjs", "check:browser": "node check-browser.mjs", "check:live": "node check-live.mjs", "deploy": "wrangler deploy" },
   "engines": { "node": ">=22.13" },
-  "devDependencies": { "playwright-core": "^1.66.1", "wrangler": "^4.177.0" }
+  "devDependencies": { "axe-core": "^4.14.1", "playwright-core": "^1.66.1", "wrangler": "^4.177.0" }
 }

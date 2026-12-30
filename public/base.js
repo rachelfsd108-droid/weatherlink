@@ -11,7 +11,7 @@ const MENU = [
   ['חדשות', 'news', [['/news', 'חדשות']]],
   ['תמונות', 'camera', [['/photos', 'תמונות']]],
   ['פורום', 'chat', [['/forum', 'פורום'], ['/votes', 'תחזיות אהובות'], ['/join', 'הרשמה וכניסה']]],
-  ['מידע ועזרה', 'info', [['/tips', 'טיפים ומיתוסים'], ['/blessings', 'ברכות ותפילות'], ['/alerts', 'התראות לטלפון'], ['/contact', 'צרו קשר'], ['/about', 'אודות']]],
+  ['מידע ועזרה', 'info', [['/tips', 'טיפים ומיתוסים'], ['/blessings', 'ברכות ותפילות'], ['/alerts', 'התראות לטלפון'], ['/contact', 'צרו קשר'], ['/about', 'אודות'], ['/accessibility', 'הצהרת נגישות']]],
 ];
 // What the manager can add: name and icon of each kind.
 const ITEM_KINDS = { live: ['שידור חי', 'camera'], video: ['סרטונים', 'eye'], route: ['מסלולי ריצה', 'run'], faq: ['שאלות ותשובות', 'question'], social: ['רשתות חברתיות', 'globe'] };
@@ -140,7 +140,7 @@ function clothing(f) {
   const here = location.pathname.replace(/\.html$/, '');
   const link = ([href, name, ic]) => withIcon('a', ic, name, here === href ? { href, 'aria-current': 'page' } : { href });
   // The logo stands by itself at the top of every page. The menu is at the side; a phone has a short bar at the bottom instead.
-  const brand = el('a', null, { class: 'brand', href: '/' }, icon('logo'), el('b', SITE.name));
+  const brand = el('a', null, { class: 'brand', href: '/', 'aria-label': `${SITE.name}, דף הבית` }, icon('logo'), el('b', SITE.name));
   // The topics are always at the side on a computer and a tablet, and in a drawer on a phone. The menu folds to icons only.
   const topic = MENU.find(([, , pages]) => pages.some(([href]) => href === here));
   const list = el('nav', null, { 'aria-label': 'תפריט' }, ...MENU.map((t) => withIcon('a', t[1], t[0], { href: t[2][0][0], ...(t === topic && { 'aria-current': here === t[2][0][0] ? 'page' : 'true' }) })));
@@ -159,7 +159,7 @@ function clothing(f) {
   const toggle = withIcon('button', 'menu', 'תפריט', { type: 'button', 'aria-controls': 'sidebar', 'aria-expanded': 'false' });
   const shade = el('div', null, { class: 'shade' });
   const root = document.documentElement, fold = withIcon('button', 'menu', 'סגירת התפריט', { type: 'button', class: 'fold' });
-  const folding = (on) => { root.classList.toggle('folded', on); fold.setAttribute('aria-expanded', !on); fold.title = on ? 'פתיחת התפריט' : ''; };
+  const folding = (on) => { root.classList.toggle('folded', on); fold.setAttribute('aria-expanded', !on); fold.setAttribute('aria-label', on ? 'פתיחת התפריט' : 'סגירת התפריט'); fold.title = on ? 'פתיחת התפריט' : ''; };
   let folded = innerWidth < 1100;
   folded = (store.get('folded') ?? (folded ? '1' : '0')) === '1';
   fold.addEventListener('click', () => {
@@ -175,10 +175,12 @@ function clothing(f) {
   const open = (on) => {
     document.body.classList.toggle('menu-open', on);
     toggle.setAttribute('aria-expanded', on);
+    // While the drawer covers the page, the keyboard and the screen reader stay in it.
+    for (const part of document.querySelectorAll('.head, .sky, main, footer, .around')) part.inert = on;
     if (on) side.querySelector('nav a').focus();
   };
   toggle.addEventListener('click', () => open(!document.body.classList.contains('menu-open')));
-  shade.addEventListener('click', () => open(false));
+  shade.addEventListener('click', () => { open(false); toggle.focus(); });
   side.addEventListener('click', (e) => { if (e.target.closest('a')) open(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('menu-open')) { open(false); toggle.focus(); } });
   const [home, ...tabs] = [['/', 'עכשיו', 'now'], ['/archive', 'ארכיון', 'calendar'], ['/photos', 'תמונות', 'camera'], ['/forum', 'פורום', 'chat']].map(link);
@@ -214,7 +216,7 @@ function clothing(f) {
   // The way in for the manager is always here, but faint on purpose. The password is the real guard.
   addEventListener('DOMContentLoaded', () => {
     document.body.append(el('footer', null, {}, el('div', null, { class: 'wrap' },
-      withIcon('span', 'station', `${SITE.slogan} – ${SITE.about}`), el('a', null, { href: '/admin', class: 'manage', 'aria-label': 'ניהול האתר', title: 'ניהול האתר' }, ...(manager ? ['ניהול'] : []), icon('lock')))));
+      withIcon('span', 'station', `${SITE.slogan} – ${SITE.about}`), withIcon('a', 'access', 'הצהרת נגישות', { href: '/accessibility', class: 'statement' }), el('a', null, { href: '/admin', class: 'manage', 'aria-label': 'ניהול האתר', title: 'ניהול האתר' }, ...(manager ? ['ניהול'] : []), icon('lock')))));
   });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 })();
@@ -239,7 +241,9 @@ const popups = (() => {
       box.remove();
     });
     document.body.append(box);
-    setTimeout(() => box.remove(), 20_000);
+    // It leaves by itself, but not while someone is reading it, and never when motion is stopped.
+    const leave = () => { if (document.documentElement.classList.contains('calm') || box.matches(':hover, :focus-within')) setTimeout(leave, 5_000); else box.remove(); };
+    setTimeout(leave, 20_000);
   }
   return (news) => {
     items = news.filter((n) => n.pop && Date.now() - since(n) < 72 * HOUR);

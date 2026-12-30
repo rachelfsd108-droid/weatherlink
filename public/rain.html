@@ -12,17 +12,19 @@
 <link rel="preload" href="/fonts/heebo-hebrew.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/features.css">
+<link rel="stylesheet" href="/a11y.css">
 </head>
 <body>
 <div class="head"><div class="wrap"><header id="header"></header></div></div>
 <script src="/icons.js"></script>
 <script src="/icons-more.js"></script>
 <script src="/base.js"></script>
+<script src="/a11y.js"></script>
 <main class="wrap">
 <h1 data-ic="drop">גשם בביתר עילית</h1>
 <p class="lead" id="status" role="status"></p>
 <div class="stats flat" id="stats"></div>
-<section><h2 data-ic="chart">העונה מול הממוצע</h2><p class="lead" id="note"></p><div class="tableScroll"><table><thead><tr><th></th><th><span data-ic="drop">גשם</span></th><th><span data-ic="rain">ימי גשם</span></th></tr></thead><tbody id="compare"></tbody></table></div></section>
+<section><h2 data-ic="chart">העונה מול הממוצע</h2><p class="lead" id="note"></p><div class="tableScroll"><table><thead><tr><td></td><th><span data-ic="drop">גשם</span></th><th><span data-ic="rain">ימי גשם</span></th></tr></thead><tbody id="compare"></tbody></table></div></section>
 <section><h2 data-ic="calendar">לפי חודשים</h2><div class="tableScroll"><table><thead><tr><th><span data-ic="calendar">חודש</span></th><th><span data-ic="station">נמדד</span></th><th><span data-ic="rain">ימי גשם</span></th><th><span data-ic="chart">ממוצע לחודש</span></th></tr></thead><tbody id="months"></tbody></table></div></section>
 <section id="seasonsBox"><h2 data-ic="rain">עונות גשם</h2><div class="tableScroll"><table><thead><tr><th><span data-ic="calendar">עונה</span></th><th><span data-ic="drop">גשם</span></th><th><span data-ic="rain">ימי גשם</span></th></tr></thead><tbody id="seasons"></tbody></table></div></section>
 </main>

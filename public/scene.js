@@ -1,7 +1,9 @@
 // The living sky behind the home page. It draws what is really happening outside: the hour, the season, clouds, rain, snow, fog and wind.
 const scene = (() => {
   const canvas = document.getElementById('scene'), box = canvas.parentElement, ctx = canvas.getContext('2d');
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const media = matchMedia('(prefers-reduced-motion: reduce)');
+  // The picture also stands still when the visitor stops motion in the accessibility menu (a11y.js).
+  const still = { get matches() { return media.matches || document.documentElement.classList.contains('calm'); } };
   const HOUR_MS = 3_600_000, DAY_MS = 24 * HOUR_MS;
   const clamp = (v, lo = 0, hi = 1) => Math.min(Math.max(v, lo), hi);
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -229,6 +231,7 @@ const scene = (() => {
   function loop(at) {
     raf = 0;
     if (!now || !seen || document.hidden) return;
+    if (still.matches) return run();
     const dt = Math.min((at - last) / 1000, 0.05);
     // About thirty pictures a second look smooth here and keep a phone cool.
     if (at - last >= 30) { last = at; clock += dt; frame(dt); }
@@ -248,6 +251,7 @@ const scene = (() => {
   new ResizeObserver(size).observe(box);
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) run(); }).observe(box);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) run(); });
+  for (const [target, event] of [[media, 'change'], [document, 'a11y']]) target.addEventListener(event, () => run());
 
   let key = '';
   return {

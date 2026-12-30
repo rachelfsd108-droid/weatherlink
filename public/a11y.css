@@ -1,0 +1,45 @@
+/* Accessibility: the menu, and what each of its choices changes. Loaded last, so it wins over the other files. */
+.skip { position: fixed; inset-inline-start: 12px; top: 0; z-index: 60; padding: 10px 18px; border-radius: 0 0 10px 10px; background: #fff; color: #0c2145; font-weight: 600; transform: translateY(-110%); } .skip:focus { transform: none; }
+main:focus { outline: none; }
+.head :focus-visible, .sidebar :focus-visible, .sky :focus-visible { outline-color: #fff; }
+.source { opacity: .8; }
+.tiles dd small { font-size: 12.5px; font-weight: 400; } .tiles dd > small:not(:has(> .ic)) { display: block; }
+
+.head .a11yOpen { flex: none; background: none; border: 0; color: #fff; padding: 4px 10px; min-height: 40px; min-width: 40px; justify-content: center; } .head .a11yOpen:hover { background: #ffffff14; } .a11yOpen .ic { width: 25px; height: 25px; }
+.a11y { width: min(330px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 18px; border: 1px solid var(--line); border-radius: var(--round); background: var(--card); color: var(--ink); font-size: 15px; box-shadow: 0 10px 36px #0c214533; } .a11y::backdrop { background: #0c214580; }
+.a11y[open] { display: grid; gap: 8px; } .a11y button, .a11y > a { font-size: 15px; min-height: 44px; } .a11y > button { width: 100%; }
+.a11y > button::after { content: ""; flex: none; width: 20px; height: 20px; margin-inline-start: auto; border: 2px solid currentColor; border-radius: 50%; } .a11y > button[aria-checked=true] { background: var(--pale); border-color: var(--navy); } .a11y > button[aria-checked=true]::after { background: currentColor; box-shadow: inset 0 0 0 3px var(--pale); }
+.a11y .size { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .a11y .size span { margin-inline-end: auto; } .a11y .size button { justify-content: center; min-width: 48px; } .a11y output { min-width: 3.2em; text-align: center; font-weight: 600; } .a11y [aria-disabled=true] { opacity: .45; }
+.a11y .row { margin: 4px 0 0; } .a11y .row button { flex: 1; justify-content: center; } .a11y > a { display: flex; align-items: center; gap: .45em; }
+@media (max-width: 1000px) { .a11yOpen span { display: none; } .head .a11yOpen { padding: 4px; min-width: 44px; min-height: 44px; } }
+
+/* Bigger text. The top bar keeps its size, so it always fits. */
+.bigger :is(main, footer .wrap, .sidebar nav, .now, .facts-row, .pop, .a11y) { zoom: var(--zoom); } .bigger #curve text { font-size: 15px; }
+.bigger .a11y { width: min(330px, calc((100vw - 24px) / var(--zoom))); max-height: calc((100dvh - 24px) / var(--zoom)); overflow: auto; } .bigger .pop { width: min(340px, calc((100vw - 40px) / var(--zoom))); }
+.bigger .facts-row { flex-wrap: wrap; } .bigger .sidebar nav a { white-space: normal; }
+@media (max-width: 800px) { .bigger .facts-row { grid-template-columns: repeat(2, auto); } .bigger .temp { font-size: calc(104px / var(--zoom)); } }
+
+.links :is(main, footer, .sky, .sidebar, .a11y, .pop) a { text-decoration: underline !important; text-underline-offset: 3px; text-decoration-thickness: 2px !important; } .links :is(main, footer) a:not(.btn) { color: #0a4fa0; font-weight: 600; }
+.plain, .plain :is(body, h1, h2, button, input, select, textarea, svg text) { font-family: Arial, "Liberation Sans", sans-serif !important; } .plain .temp { font-weight: 400; }
+.airy :is(main, .note, .next, .pop) { line-height: 1.9; } .airy :is(p, li, dd, dt, summary, td, th, label) { line-height: inherit; letter-spacing: .03em; word-spacing: .12em; } .airy main p { margin-bottom: .6em; }
+.calm { scroll-behavior: auto; } .calm *, .calm ::before, .calm ::after { transition: none !important; animation: none !important; }
+
+/* High contrast: white and yellow on black, and no picture behind the words. */
+.contrast { color-scheme: dark; --ink: #fff; --navy: #ffe14d; --blue: #ffe14d; --pale: #262626; --page: #000; --card: #000; --muted: #fff; --line: #8c8c8c; --night: #000; --amber: #ffe14d; --series: #ffe14d; --wsun: #ffe14d; --wrain: #9fdcff; --tint: transparent; --water: #ffe14d; --wind: #ffe14d; --sunny: #ffe14d; --heat: #ffe14d; --leaf: #ffe14d; --plum: #ffe14d; background: #000; }
+.contrast.managing body, .contrast #scene { background: #000; } .contrast #scene, .contrast .sky .now > div::before { display: none !important; } .contrast .sky { text-shadow: none; }
+.contrast :is(.sidebar, .home .sidebar, .head, header nav) { background: #000 !important; } .contrast .sidebar { border-inline-end: 1px solid #8c8c8c; } .contrast .sidebar section > b { color: #fff; }
+.contrast :is(button, .btn, input, select, textarea, .pop, .a11y, .skip, .ranges, .ranges button, .savebar, .today:is(p), .alert, #bad li, #panel .scroll, .sheet .mine > *, .sheet tbody th, .sheet thead th, #tiles .waiting td, #panel tbody tr:hover > *) { background: #000 !important; color: #fff !important; border-color: #fff !important; }
+.contrast .views button { padding-inline: 10px; } .contrast .btn, .contrast :is(main, .a11y) button { border: 1px solid #fff; } .contrast :is(button[aria-pressed=true], button[aria-checked=true], button[aria-selected=true], button.btn, .badge, .zone, #status:not(:empty):is(body:has(#panel) *)) { background: #ffe14d !important; color: #000 !important; --navy: #000; } .contrast button:is([aria-pressed=true], [aria-selected=true], .btn) .ic { color: #000 !important; --wsun: #000; --wrain: #000; }
+.contrast :is(main, footer, .a11y) a:not(.btn) { color: #ffe14d; } .contrast .days .today { outline: 2px solid #ffe14d; } .contrast :is(.manage, .source, .by, .facts-row span) { opacity: 1; } .contrast button:disabled { opacity: .6; }
+.contrast .season svg text { fill: #000; } .contrast .season svg > path:last-of-type { stroke: #000; } .contrast .season svg circle { stroke: #000; } .contrast :is(#curve .chance) { fill: #9fdcff; } .contrast :focus-visible { outline: 3px solid #fff; }
+.contrast .leaflet-container a, .contrast .leaflet-tooltip { color: #000 !important; } .contrast .leaflet-bar a { background: #fff; } .contrast .leaflet-control-attribution { background: #fff; color: #000; }
+/* Soft shade between the painted sky and the words, so white words stay readable on a bright day. */
+.sky :is(.now > div:first-child, .note, .next) { position: relative; } .sky :is(.now > div:first-child, .note, .next)::before { content: ""; position: absolute; z-index: -1; inset: -18px -46px; background: #0b1830; opacity: .6; filter: blur(26px); border-radius: 60px; pointer-events: none; }
+.home:not(.scrolled) .head { background: linear-gradient(#0b1830c0, #0b183080 70%, transparent); }
+@media (min-width: 801px) { .home:not(.scrolled) .sidebar { background: #0b1830b8; } }
+.statement { flex: none; min-height: 40px; }
+/* Room for the button in the short top bar of a phone. */
+@media (max-width: 800px) { header { column-gap: 8px; } } @media (max-width: 430px) { .head .language { padding-inline: 6px; } .plain header .date, .airy header .date { display: none; } }
+@media (max-width: 800px) { footer .wrap { flex-wrap: wrap; } footer .wrap > span:first-child { flex: 1 1 100%; } }
+.bigger .mini, .airy .mini { flex-wrap: wrap; } .mini span { white-space: nowrap; }
+@media (max-width: 800px) { .sky :is(.now > div:first-child, .note, .next)::before { inset: -14px 0; filter: blur(14px); } }

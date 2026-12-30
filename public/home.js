@@ -179,7 +179,7 @@ function renderHourly(hourly) {
   $('hourlySection').hidden = !rows.length;
   $('hourly').replaceChildren(...rows.map((h, i) => {
     const sky = skyOf(h.code);
-    return el('li', null, isWet(h) ? { class: 'wet' } : {}, el('small', i ? time(h.t) : 'עכשיו'), icon(nightly(sky, h.isDay), SKIES[sky]), el('b', deg(h.temperatureC)), withIcon('small', 'umbrella', `${h.rainChance ?? 0}%`), ...(h.windKmh == null ? [] : [withIcon('small', 'breeze', num(h.windKmh, 0))]));
+    return el('li', null, isWet(h) ? { class: 'wet' } : {}, el('small', i ? time(h.t) : 'עכשיו'), icon(nightly(sky, h.isDay), SKIES[sky]), el('b', deg(h.temperatureC)), el('small', null, {}, icon('umbrella', 'סיכוי לגשם'), `${h.rainChance ?? 0}%`), ...(h.windKmh == null ? [] : [el('small', null, {}, icon('breeze', 'רוח'), num(h.windKmh, 0))]));
   }));
 }
 
@@ -244,7 +244,7 @@ const CHARTS = [
 function chart(def, rows) {
   const points = rows.filter((r) => r[def.key] !== null).map((r) => ({ t: Date.parse(r.measuredAt), v: r[def.key] }));
   if (!points.length) return null;
-  const figure = el('figure'), caption = el('figcaption', null, {}, withIcon('b', def.icon, def.title)), readout = el('span');
+  const figure = el('figure'), caption = el('figcaption', null, {}, withIcon('b', def.icon, def.title)), readout = el('span', null, { 'aria-live': 'polite' });
   const last = points.at(-1);
   const show = (p) => { readout.textContent = `${num(p.v)} ${isolate(def.unit)} · ${hours > 24 ? stamp(p.t) : time(p.t)}`; };
   show(last);
