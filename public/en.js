@@ -73,6 +73,20 @@ const EN = Object.fromEntries(`
 התחממות=Warming
 קהילה=Community
 פורום=Forum
+שאלה חדשה=New question
+לכל השאלות=All questions
+חיפוש בכל השאלות=Search all questions
+שאלות ישנות יותר=Older questions
+מה השאלה?=What is your question?
+פרטים=Details
+שם, לא חובה=Name (optional)
+התשובה שלך=Your answer
+לענות=Answer
+כל הודעה מופיעה אחרי אישור המנהל. בלי שם, יופיע USER. לא כותבים כאן כתובת, טלפון או פרטים של אנשים אחרים.=Every message appears after the manager approves it. Without a name it shows USER. Please do not post addresses, phone numbers or other people's details.
+תודה! התשובה תופיע אחרי אישור המנהל.=Thank you! Your answer will appear once the manager approves it.
+תודה! השאלה תופיע אחרי אישור המנהל.=Thank you! Your question will appear once the manager approves it.
+לא נמצאו שאלות. אפשר לנסות מילה אחרת.=No questions found. Try another word.
+עוד אין שאלות. אפשר לשאול את הראשונה.=No questions yet. Ask the first one.
 תמונות=Photos
 תמונת היום=Picture of the day
 איך ההרגשה בחוץ=How it feels outside
@@ -509,7 +523,7 @@ const RULES = [
   ['(.+) – (ביתר WEATHER מביאה.+)', (a, b) => `${t(a)} – ${t(b)}`], ['(.+), (לפני \\d+ דקות)', (a, w) => `${a}, ${t(w)}`],
   ['לפני (\\d+) דקות', (n) => `${n} minutes ago`], ['היום, (\\d\\d:\\d\\d)', (n) => `today, ${n}`],
   ['(.+ ב-\\d\\d:\\d\\d) עד (\\d\\d:\\d\\d)', (a, b) => `${t(a)} until ${b}`],
-  ['עודכן:? (.+)', (x) => `Updated ${low(t(x))}`], ['(\\d+) תגובות', (n) => `${n} replies`], ['(\\d+) תגובות חדשות', (n) => `${n} new replies`], ['תגובה אחרונה: (.+)', (x) => `Last reply: ${low(t(x))}`],
+  ['עודכן:? (.+)', (x) => `Updated ${low(t(x))}`], ['לכל (\\d+) התשובות', (n) => `All ${n} answers`], ['(\\d+) תגובות', (n) => `${n} replies`], ['(\\d+) תגובות חדשות', (n) => `${n} new replies`], ['תגובה אחרונה: (.+)', (x) => `Last reply: ${low(t(x))}`],
   ['המדידות באתר נשמרות מאז (.+)\\.', (d) => `Measurements on the site are kept since ${d}.`], ['מאז (.+), היום שבו האתר התחיל לשמור מדידות\\.', (d) => `Since ${d}, the day the site began keeping measurements.`],
   ['כ-(\\d+) שעות שמש היום', (n) => `about ${n} hours of sun today`],
   ['השמש אמורה להספיק לדוד: (.+)', (x) => `The sun should be enough for the water heater: ${t(x)}`], ['ייתכן שיהיה צורך בבוילר: (.+)', (x) => `You may need to heat water: ${t(x)}`], ['כדאי להדליק את הבוילר: (.+)', (x) => `Turn on the water heater: ${t(x)}`],

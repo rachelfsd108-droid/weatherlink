@@ -19,23 +19,28 @@
 <script src="/icons-more.js"></script>
 <script src="/base.js"></script>
 <main class="wrap">
-<div id="list"><h1 data-ic="chat">פורום</h1><p class="lead">שואלים, מדווחים ומספרים מה קורה בחוץ. אפשר להגיב גם בדיונים ישנים.</p>
-  <div class="row"><button type="button" class="btn" id="open" data-ic="pencil">פתיחת דיון חדש</button></div>
-  <form id="find" class="row" role="search"><label class="find"><span data-ic="search">חיפוש בכל הדיונים</span><input type="search" id="search" maxlength="20"></label><button type="submit" data-ic="search">חיפוש</button></form>
-  <ul class="list card" id="threads"></ul><p id="none" class="lead" role="status"></p>
-  <button type="button" id="more" data-ic="calendar" hidden>דיונים ישנים יותר</button>
-  <details class="ask"><summary data-ic="info">כללי הפורום</summary><p>כותבים בכבוד ועל מזג האוויר. לא מפרסמים פרטים של אנשים אחרים. כל הודעה עוברת אישור לפני שהיא מופיעה, והמנהל יכול למחוק הודעות לא לעניין.</p></details></div>
-<article id="thread" hidden></article>
+<div class="forum">
+<div>
+<div id="list"><h1 data-ic="chat">פורום</h1>
+  <form id="find" class="search" role="search"><input type="search" id="search" maxlength="20" placeholder="חיפוש בכל השאלות" aria-label="חיפוש בכל השאלות"><button type="submit" data-ic="search">חיפוש</button><button type="button" class="btn" id="open" data-ic="pencil">שאלה חדשה</button></form>
+</div>
+<a class="back" id="back" href="/forum" data-ic="prev" hidden>לכל השאלות</a>
+<div id="threads"></div><p id="none" class="lead" role="status"></p>
+<button type="button" id="more" data-ic="calendar" hidden>שאלות ישנות יותר</button>
+</div>
+<aside id="ask">
 <form class="form" id="form">
-  <h2 id="formTitle" data-ic="pencil">פתיחת דיון חדש</h2>
-  <label><span data-ic="user">שם</span><input id="name" maxlength="30" autocomplete="nickname" required></label>
-  <label id="titleRow"><span data-ic="tag">נושא</span><input id="title" maxlength="90" required></label>
-  <label><span data-ic="chat">הודעה</span><textarea id="body" rows="5" maxlength="2000" required></textarea></label>
+  <h2 id="formTitle" data-ic="pencil">שאלה חדשה</h2>
+  <label><span>מה השאלה?</span><input id="title" maxlength="90" required></label>
+  <label><span>פרטים</span><textarea id="body" rows="4" maxlength="2000" required></textarea></label>
+  <label><span>שם, לא חובה</span><input id="name" maxlength="30" autocomplete="nickname"></label>
   <label class="trap" aria-hidden="true">אתר<input id="website" tabindex="-1" autocomplete="off"></label>
-  <p class="lead" data-ic="info">ההודעה תופיע באתר אחרי שהמנהל יאשר אותה. לא כדאי לכתוב כאן כתובת או טלפון.</p>
-  <button class="btn" type="submit" data-ic="send">שליחה לאישור</button>
+  <button class="btn" type="submit" data-ic="send">שליחה</button>
   <p id="status" role="status"></p>
+  <p class="lead">כל הודעה מופיעה אחרי אישור המנהל. בלי שם, יופיע USER. לא כותבים כאן כתובת, טלפון או פרטים של אנשים אחרים.</p>
 </form>
+</aside>
+</div>
 </main>
 <script src="/forum.js"></script>
 </body>
