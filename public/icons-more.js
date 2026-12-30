@@ -1,6 +1,6 @@
 // Icons for the menu, clothing, activities and the newer pages, in the style of icons.js.
 (() => {
-  const Y = 'fill="#fcc21f" stroke="none"';
+  const Y = 'fill="var(--tint)" stroke="none"';
   const more = {
     radar: `<path ${Y} d="M24 24L38 12a19 19 0 0 1 5 12z"/><circle cx="24" cy="24" r="18"/><circle cx="24" cy="24" r="9"/><path d="M24 24L37 12"/>`,
     globe: `<circle ${Y} cx="24" cy="24" r="8"/><circle cx="24" cy="24" r="18"/><path d="M6 24h36M24 6c-14 12-14 24 0 36M24 6c14 12 14 24 0 36"/>`,
@@ -32,10 +32,13 @@
     warm: `<path ${Y} d="M15 24h4v12h-4z"/><path d="M12 28V10a5 5 0 0 1 10 0v18a9 9 0 1 1-10 0zM30 20l6-8 6 8M36 12v22"/>`,
     book: `<path ${Y} d="M10 12h12v24H10z"/><path d="M24 13C18 8 11 8 6 10v28c5-2 12-2 18 3 6-5 13-5 18-3V10c-5-2-12-2-18 3zM24 13v28"/>`,
     rainbow: `<path d="M5 36a19 19 0 0 1 38 0M12 36a12 12 0 0 1 24 0"/><path ${Y} d="M19 36a5 5 0 0 1 10 0z"/>`,
+    page: `<path ${Y} d="M15 13h12v8H15z"/><path d="M10 5h20l9 9v29H10zM29 5v10h10M16 27h16M16 34h16"/>`,
+    add: `<circle ${Y} cx="24" cy="24" r="9"/><circle cx="24" cy="24" r="18"/><path d="M24 15v18M15 24h18"/>`,
+    undo: `<path ${Y} d="M18 28h14v8H18z"/><path d="M17 8L7 17l10 9M8 17h20a11 11 0 0 1 0 23H14"/>`,
     bolt: `<path ${Y} d="M27 5L11 27h10l-3 16 18-24H25z"/><path d="M27 5L11 27h10l-3 16 18-24H25z"/>`,
     layout: `<path ${Y} d="M8 8h32v10H8z"/><rect x="7" y="7" width="34" height="34" rx="4"/><path d="M7 18h34M22 18v23"/>`,
   };
   const sheet = `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">${Object.entries(more).map(([id, d]) =>
-    `<symbol id="i-${id}" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">${d}</g></symbol>`).join('')}</svg>`;
+    `<symbol id="i-${id}" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}</g></symbol>`).join('')}</svg>`;
   document.body.prepend(document.importNode(new DOMParser().parseFromString(sheet, 'image/svg+xml').documentElement, true));
 })();

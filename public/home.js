@@ -34,69 +34,127 @@ function rainOutlook(raining, hourly) {
 
 // Puts an icon and text into an element, or empties it.
 function fill(id, ic, text) {
-  $(id).replaceChildren(...(text ? [icon(ic), id === 'headline' || id === 'say' ? el('span', text) : text] : []));
-  if (id === 'say') $(id).classList.toggle('has', Boolean(text));
+  $(id).replaceChildren(...(text ? [icon(ic), text] : []));
 }
-function renderHero({ current: c, hourly, message }) {
+// The sky's two colors at a moment: night, sunrise and sunset, clear day or grey day.
+function skyColors(t, sky, isDay, sun) {
+  const off = (at) => { const d = ((t - at) % (24 * HOUR) + 36 * HOUR) % (24 * HOUR) - 12 * HOUR; return Math.abs(d); };
+  const clear = ['sun', 'part', 'wind'].includes(sky);
+  if (clear && sun && (off(sun.sunrise) < 0.8 * HOUR || off(sun.sunset) < 0.8 * HOUR)) return ['#1f3f7d', '#a85f4d'];
+  if (!isDay) return clear ? ['#091634', '#1a4079'] : ['#111d33', '#34496a'];
+  return clear ? ['#0b4f9e', '#2a7dc4'] : ['#3a516e', '#5d7a97'];
+}
+let hero = null, picked = null;
+const HERO_HOURS = 25;
+const speed = (v) => (v == null ? null : `${num(v, 0)} קמ"ש`), share = (v) => (v == null ? null : `${num(v, 0)}%`);
+
+function renderHero(data) {
+  hero = data;
+  const { current: c, hourly, message } = data;
   const stale = !c || Date.now() - Date.parse(c.measuredAt) > STALE_MS;
   $('alert').hidden = !stale;
   $('alertText').textContent = c ? `אין כרגע עדכון מהתחנה. מוצגת המדידה האחרונה, מ-${stamp(c.measuredAt)}.` : 'עדיין לא התקבלו נתונים מהתחנה.';
-  const day = hourly[0] ? Boolean(hourly[0].isDay) : true;
-  const raining = c?.rainRateMmH > 0, wind = c?.windKmh ?? 0;
-  let sky = skyOf(hourly[0]?.code);
-  // The station knows whether it rains here; the forecast only fills in the clouds.
-  if (raining) sky = 'rain';
-  else if (['rain', 'storm', 'snow'].includes(sky)) sky = 'cloud';
-  $('sky').dataset.sky = !day ? 'night' : ['sun', 'part'].includes(sky) ? 'clear' : 'grey';
-  $('sky').dataset.clouds = { sun: 0, part: 1 }[sky] ?? 2;
-  $('drops').hidden = !raining || stale;
-  if (c) {
-    const feels = feelsLike(c);
-    $('temp').textContent = c.temperatureC === null ? '–' : `${num(c.temperatureC)}°`;
-    // The dial runs from -5° on the left to 45° on the right.
-    const t = c.temperatureC;
-    $('needle').style.display = t === null ? 'none' : '';
-    if (t !== null) $('needle').style.transform = `rotate(${(Math.max(-5, Math.min(45, t)) - 20) * 3.6}deg)`;
-    $('dial').setAttribute('aria-label', t === null ? 'אין מדידת טמפרטורה' : `${num(t)} מעלות`);
-    $('meta').textContent = `${feels === null ? '' : `מרגיש כמו ${deg(feels)}, `}נמדד ב-${stamp(c.measuredAt)}`;
-  }
-  else $('meta').textContent = 'עוד אין מדידה מהתחנה';
-  const now = !day && ['sun', 'part'].includes(sky) ? 'moon' : sky;
   if (message) {
-    fill('headline', now, message.title);
-    fill('say', 'chat', message.text);
+    fill('headline', 'chat', message.title);
+    $('say').textContent = message.text;
     fill('by', 'clock', ago(message.at));
   } else {
-    const breeze = wind >= 50 ? ', רוח חזקה' : wind >= 25 ? ', רוח ערה' : '';
-    fill('headline', now, c || hourly.length ? (raining && c.rainRateMmH >= 4 ? 'גשם חזק' : sky === 'sun' && !day ? 'שמיים בהירים' : SKIES[sky]) + breeze : 'אין נתונים כרגע');
-    fill('say', 'umbrella', rainOutlook(raining, hourly));
-    fill('by', 'user', '');
+    fill('headline', 'umbrella', c || hourly.length ? 'מה צפוי בהמשך' : 'אין נתונים כרגע');
+    $('say').textContent = rainOutlook(c?.rainRateMmH > 0, hourly);
+    fill('by', 'clock', '');
   }
-  const stats = [
-    ['drop', 'גשם היום', c?.rainTodayMm, (v) => `${num(v)} מ"מ`],
-    ['breeze', c?.windDirDeg == null ? 'רוח' : `רוח ${dirName(c.windDirDeg)}`, c?.windKmh, (v) => `${num(v, 0)} קמ"ש`],
-    ['gust', 'משבי רוח', c?.windGustKmh, (v) => `${num(v, 0)} קמ"ש`],
-    ['humid', 'לחות', c?.humidityPct, (v) => `${num(v, 0)}%`],
-    ['gauge', 'לחץ אוויר', c?.pressureHpa, (v) => num(v)],
-  ];
-  $('stats').replaceChildren(...stats.map(([ic, name, v, show]) => el('div', null, {}, icon(ic), el('span', name), el('b', v == null ? '–' : show(v)))));
+  const next = hourly.slice(0, HERO_HOURS);
+  $('ribbon').hidden = next.length < 3;
+  $('hourPick').max = next.length - 1;
+  if (picked >= next.length) picked = null;
+  showMoment();
 }
+// Shows the present, as measured, or the hour that the visitor picked on the line.
+function showMoment() {
+  const { current: c, hourly, sun } = hero, h = hourly[picked ?? 0], ahead = picked > 0;
+  const isDay = h ? Boolean(h.isDay) : true;
+  let sky = skyOf(h?.code), stats;
+  if (ahead) {
+    $('when').textContent = `תחזית ל${when(h.t)}`;
+    $('temp').textContent = deg(h.temperatureC);
+    $('meta').replaceChildren(...(h.feelsC == null ? [] : [withIcon('span', 'temp', `מרגיש כמו ${deg(h.feelsC)}`)]));
+    stats = [['umbrella', 'סיכוי לגשם', share(h.rainChance)], ['drop', 'כמות גשם', h.rainMm == null ? null : `${num(h.rainMm)} מ"מ`], ['breeze', 'רוח', speed(h.windKmh)], ['gust', 'משבי רוח', speed(h.gustKmh)], ['humid', 'לחות', share(h.humidityPct)]];
+  } else {
+    const raining = c?.rainRateMmH > 0, wind = c?.windKmh ?? 0, feels = c && feelsLike(c);
+    // The station knows whether it rains here; the forecast only fills in the clouds.
+    if (raining) sky = 'rain';
+    else if (['rain', 'storm', 'snow'].includes(sky)) sky = 'cloud';
+    $('when').textContent = 'עכשיו בביתר עילית';
+    $('temp').textContent = c?.temperatureC == null ? '–' : `${num(c.temperatureC)}°`;
+    $('meta').replaceChildren(...(c ? [...(feels === null ? [] : [withIcon('span', 'temp', `מרגיש כמו ${deg(feels)}`)]), withIcon('span', 'clock', `נמדד ב-${stamp(c.measuredAt)}`)] : [withIcon('span', 'info', 'עוד אין מדידה מהתחנה')]));
+    $('skyWords').textContent = (raining && c.rainRateMmH >= 4 ? 'גשם חזק' : SKIES[sky]) + (wind >= 50 ? ', רוח חזקה' : wind >= 25 ? ', רוח ערה' : '');
+    stats = [['drop', 'גשם היום', c?.rainTodayMm == null ? null : `${num(c.rainTodayMm)} מ"מ`], ['breeze', c?.windDirDeg == null ? 'רוח' : `רוח ${dirName(c.windDirDeg)}`, speed(c?.windKmh)], ['gust', 'משבי רוח', speed(c?.windGustKmh)], ['humid', 'לחות', share(c?.humidityPct)], ['gauge', 'לחץ אוויר', c?.pressureHpa == null ? null : num(c.pressureHpa)],
+      ['uv', 'קרינה', c?.uvIndex == null ? null : num(c.uvIndex)], ['sunrise', 'זריחה', sun && time(sun.sunrise)], ['sunset', 'שקיעה', sun && time(sun.sunset)]];
+  }
+  if (ahead) $('skyWords').textContent = SKIES[sky];
+  $('skyIcon').replaceChildren(icon(!isDay && ['sun', 'part'].includes(sky) ? 'moon' : sky));
+  $('drops').hidden = ahead ? !isWet(h) : !(c?.rainRateMmH > 0);
+  const [top, bottom] = skyColors(h?.t ?? Date.now(), sky, isDay, sun);
+  $('sky').style.setProperty('--sky1', top);
+  $('sky').style.setProperty('--sky2', bottom);
+  $('stats').replaceChildren(...stats.map(([ic, name, v]) => el('div', null, {}, icon(ic), el('span', name), el('b', v ?? '–'))));
+  $('backNow').hidden = !ahead;
+  $('hourPick').value = picked ?? 0;
+  $('hourPick').setAttribute('aria-valuetext', ahead ? `${when(h.t)}, ${deg(h.temperatureC)}, ${SKIES[sky]}` : 'עכשיו');
+  drawCurve();
+}
+// The next hours as one line, from now on the right. Bars below it are the chance of rain.
+let spots = [];
+function drawCurve() {
+  const rows = hero.hourly.slice(0, HERO_HOURS), W = $('curve').clientWidth, H = 142, P = 22;
+  if (rows.length < 3 || !W) return;
+  const temps = rows.map((h) => h.temperatureC), lo = Math.min(...temps), hi = Math.max(...temps);
+  const y = (v) => 40 + (1 - (v - lo) / Math.max(hi - lo, 1)) * 46;
+  spots = rows.map((h, i) => W - P - (i * (W - 2 * P)) / (rows.length - 1));
+  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, 'aria-hidden': 'true' });
+  const line = rows.map((h, i) => {
+    if (!i) return `M${spots[0]} ${y(temps[0])}`;
+    // Each bend looks at its neighbours, so the line flows without steps.
+    const bend = (k) => (y(temps[Math.min(k + 1, temps.length - 1)]) - y(temps[Math.max(k - 1, 0)])) / 6, third = (spots[i] - spots[i - 1]) / 3;
+    return `C${spots[i - 1] + third} ${y(temps[i - 1]) + bend(i - 1)} ${spots[i] - third} ${y(temps[i]) - bend(i)} ${spots[i]} ${y(temps[i])}`;
+  }).join('');
+  const step = (W - 2 * P) / (rows.length - 1), every = W < 520 ? 4 : 2;
+  rows.forEach((h, i) => { if (h.rainChance >= 10) root.append(svg('rect', { class: 'chance', x: spots[i] - step * 0.32, width: step * 0.64, y: 120 - h.rainChance * 0.3, height: h.rainChance * 0.3, rx: 2 })); });
+  root.append(svg('path', { class: 'under', d: `${line}L${spots.at(-1)} 120L${spots[0]} 120z` }), svg('path', { class: 'line', d: line }));
+  rows.forEach((h, i) => { if (i % every === 0) root.append(svg('text', { x: spots[i], y: 138 }, i ? time(h.t) : 'עכשיו')); });
+  const at = picked ?? 0;
+  for (const i of new Set([temps.indexOf(hi), temps.indexOf(lo)])) if (Math.abs(i - at) > 1) root.append(svg('text', { class: 'peak', x: spots[i], y: y(temps[i]) - 10 }, deg(temps[i])));
+  root.append(svg('path', { class: 'hair', d: `M${spots[at]} 26V120` }), svg('circle', { class: 'dot', cx: spots[at], cy: y(temps[at]), r: 7 }), svg('text', { class: 'peak', x: spots[at], y: 22 }, deg(temps[at])));
+  $('curve').replaceChildren(root);
+}
+function pick(i) { if (i === (picked ?? 0)) return; picked = i || null; showMoment(); }
+$('hourPick').addEventListener('input', () => pick(Number($('hourPick').value)));
+$('hourPick').addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || !spots.length) return;
+  const x = e.clientX - $('curve').getBoundingClientRect().left;
+  pick(spots.reduce((best, at, i) => (Math.abs(at - x) < Math.abs(spots[best] - x) ? i : best), 0));
+});
+$('hourPick').addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') pick(0); });
+$('backNow').addEventListener('click', () => pick(0));
+addEventListener('resize', () => { if (hero) drawCurve(); });
 
 // One row per day: date, sky, words, then the day and night temperatures.
-function dayRow({ day, sky, max, min, main, small, cls, wet }) {
-  const temp = (ic, label, v) => el('span', null, { class: 'deg' }, icon(ic, label), el('strong', deg(v)));
+function dayRow({ day, sky, max, min, main, small, cls, wet }, lo, hi) {
+  const at = (v) => `${(((v - lo) / Math.max(hi - lo, 1)) * 100).toFixed(1)}%`;
+  const bar = el('span', null, { class: 'bar', 'aria-hidden': 'true' }, ...(max == null || min == null ? [] : [el('i', null, { style: `inset-inline-start:${at(min)};inset-inline-end:calc(100% - ${at(max)})` })]));
   return el('li', null, { class: cls }, el('div', null, { class: 'date' }, el('b', cls === 'today' ? 'היום' : weekday(day)), el('small', shortDate(noon(day)))), icon(sky, SKIES[sky]),
     el('div', null, { class: 'what' }, el('b', main), ...(small ? [wet ? withIcon('small', 'drop', small) : el('small', small)] : [])),
-    temp('sun', 'ביום', max), temp('moon', 'בלילה', min));
+    el('div', null, { class: 'span' }, el('span', null, { class: 'deg' }, icon('moon', 'בלילה'), deg(min)), bar, el('strong', null, { class: 'deg' }, icon('sun', 'ביום'), deg(max))));
 }
 function renderDays({ past, measuredToday, ahead, today }) {
+  const all = [...past, ...ahead].flatMap((d) => [d.minC, d.maxC]).filter((v) => v !== null), lo = Math.min(...all), hi = Math.max(...all);
   $('past').replaceChildren(...past.toReversed().map((d) => dayRow({ day: d.day, sky: d.rainMm >= 0.5 ? 'rain' : 'part', max: d.maxC, min: d.minC,
-    main: d.rainMm >= 0.2 ? `ירדו ${num(d.rainMm)} מ"מ` : 'יבש', small: d.n < 48 ? 'נמדד חלק מהיום' : 'נמדד בתחנה', cls: 'past' })));
+    main: d.rainMm >= 0.2 ? `ירדו ${num(d.rainMm)} מ"מ` : 'יבש', small: d.n < 48 ? 'נמדד חלק מהיום' : 'נמדד בתחנה', cls: 'past' }, lo, hi)));
   $('days').replaceChildren(...ahead.map((d) => {
     const isToday = d.day === today;
     const rain = isToday && measuredToday?.rainMm >= 0.2 ? `${num(measuredToday.rainMm)} מ"מ עד עכשיו` : d.rainMm >= 0.5 ? `${num(d.rainMm, 0)} מ"מ` : '';
     const small = rain || (d.rainChance >= 10 ? `סיכוי לגשם ${d.rainChance}%` : '');
-    return dayRow({ day: d.day, sky: d.icon, max: d.maxC, min: d.minC, main: d.text, small, wet: Boolean(small), cls: isToday ? 'today' : 'next' });
+    return dayRow({ day: d.day, sky: d.icon, max: d.maxC, min: d.minC, main: d.text, small, wet: Boolean(small), cls: isToday ? 'today' : 'next' }, lo, hi);
   }));
   $('pastBox').hidden = !past.length;
   $('daysSection').hidden = !past.length && !ahead.length;
@@ -107,7 +165,7 @@ function renderHourly(hourly) {
   $('hourlySection').hidden = !rows.length;
   $('hourly').replaceChildren(...rows.map((h, i) => {
     const sky = skyOf(h.code), night = !h.isDay && ['sun', 'part'].includes(sky);
-    return el('li', null, isWet(h) ? { class: 'wet' } : {}, el('small', i ? time(h.t) : 'עכשיו'), icon(night ? 'moon' : sky, SKIES[sky]), el('b', deg(h.temperatureC)), withIcon('small', 'drop', `${h.rainChance ?? 0}%`));
+    return el('li', null, isWet(h) ? { class: 'wet' } : {}, el('small', i ? time(h.t) : 'עכשיו'), icon(night ? 'moon' : sky, SKIES[sky]), el('b', deg(h.temperatureC)), withIcon('small', 'umbrella', `${h.rainChance ?? 0}%`), ...(h.windKmh == null ? [] : [withIcon('small', 'breeze', num(h.windKmh, 0))]));
   }));
 }
 
@@ -211,7 +269,7 @@ function chart(def, rows) {
   const dot = svg('circle', { r: 4.5, fill: 'var(--series)', stroke: 'var(--surface)', 'stroke-width': 2 });
   const place = (p) => { dot.setAttribute('cx', x(p.t)); dot.setAttribute('cy', y(p.v)); };
   place(last);
-  plot.append(svg('path', { d: path, fill: 'none', stroke: 'var(--series)', 'stroke-width': 3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }), hair, dot);
+  plot.append(svg('path', { d: path, fill: 'none', stroke: 'var(--series)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }), hair, dot);
   let index = points.length - 1;
   const select = (i) => {
     index = Math.max(0, Math.min(points.length - 1, i));
@@ -277,7 +335,7 @@ buttons.forEach((button) => button.addEventListener('click', () => {
   buttons.forEach((b) => b.setAttribute('aria-pressed', b === button));
   loadCharts(chartKey.split('|')[1]);
 }));
-// On a phone the side menu is closed, so every page is also a large button here.
+// Every page is also a button with an icon here, so nothing hides in the menu.
 $('stationLink').href = STATION_URL;
 $('options').append(...MENU.flatMap(([, links]) => links).filter(([href]) => !href.includes('#')).map(([href, name, ic]) => withIcon('a', ic, name, { href })));
 load();

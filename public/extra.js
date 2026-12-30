@@ -127,6 +127,9 @@ function renderDayDetails(ahead) {
     const box = el('details', null, openDays.has(d.day) ? { class: 'more', open: '' } : { class: 'more' }, el('summary', 'בוקר, צהריים ולילה'),
       el('div', null, { class: 'parts' }, ...parts), el('div', null, { class: 'dayFacts' }, ...facts.map(([ic, name, v]) => withIcon('span', ic, `${name} ${v}`))), voteButtons('day', d.day, d.votes, 'מה דעתך על התחזית?'));
     box.addEventListener('toggle', () => (box.open ? openDays.add(d.day) : openDays.delete(d.day)));
+    // The day at a glance: what to wear, radiation, sunrise and sunset.
+    const noon = d.parts?.noon, dress = wearIcon(noon?.feelsC ?? noon?.tempC ?? d.maxC);
+    li.querySelector('.what').after(el('div', null, { class: 'mini' }, ...(dress ? [el('span', null, {}, dress)] : []), ...facts.filter(([ic]) => ic !== 'eye').map(([ic, name, v]) => el('span', null, {}, icon(ic, name), v))));
     li.append(box);
   });
 }
