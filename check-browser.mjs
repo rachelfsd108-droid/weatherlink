@@ -1,7 +1,7 @@
 // Opens every page of the site in a real browser, as a computer and as a phone: npm run check:browser
 // The site runs here exactly as on Cloudflare, with a made-up station, so nothing touches the live site or its data.
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -86,6 +86,17 @@ async function openTab(browser, base, size, where) {
   return page;
 }
 
+// Accessibility rules of WCAG 2 up to level AA, the base of the Israeli standard 5568.
+const AXE = readFileSync('node_modules/axe-core/axe.min.js', 'utf8');
+async function accessible(page) {
+  await page.evaluate(AXE);
+  // On the home page these lie on the painted sky, which axe cannot see. It would compare them with plain white.
+  const overSky = [['.home .head'], ['.home .sidebar']];
+  const faults = await page.evaluate(async (exclude) => (await window.axe.run({ include: [['html']], exclude }, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'], resultTypes: ['violations'] }))
+    .violations.map((v) => `נגישות, ${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} [${n.any[0]?.message ?? n.none[0]?.message ?? n.all[0]?.message ?? ''}]`).join(' ; ')} (${v.nodes.length})`), overSky);
+  faults.forEach((f) => page.report(f));
+}
+
 async function look(page, name) {
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => document.fonts.ready);
@@ -98,6 +109,7 @@ async function look(page, name) {
     if (/\b(undefined|NaN|\[object Object\])\b/.test(document.body.innerText)) out.push('מופיע בדף טקסט תקול (undefined או NaN)');
     return out;
   })) page.report(fault);
+  await accessible(page);
   if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
 }
 
@@ -114,6 +126,27 @@ async function publicPages(browser, base, [sizeName, size]) {
   await page.goto(base);
   await page.waitForLoadState('networkidle');
   if (!/\d/.test(await page.locator('#temp').innerText())) page.report('הטמפרטורה לא מופיעה בדף הבית');
+  // The accessibility menu, with the keyboard alone: the first link skips to the content, and a choice stays on the next page.
+  at = 'תפריט נגישות';
+  await page.goto(base);
+  await page.waitForLoadState('networkidle');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  if (!await page.evaluate(() => document.activeElement.matches('main'))) page.report('הדילוג לתוכן לא עובד');
+  await page.locator('.a11yOpen').focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('switch', { name: 'ניגודיות גבוהה' }).press('Space');
+  await page.getByRole('switch', { name: 'עצירת תנועה' }).press('Space');
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'הגדלה' }).press('Enter');
+  await look(page, `${sizeName}-a11y-menu`);
+  await page.keyboard.press('Escape');
+  if (!await page.evaluate(() => document.activeElement.matches('.a11yOpen'))) page.report('סגירת התפריט לא מחזירה את המקלדת לכפתור');
+  for (const path of ['/', '/archive', '/forum']) {
+    at = `${path} בניגודיות גבוהה וטקסט גדול`;
+    await page.goto(base + path);
+    await look(page, `${sizeName}-a11y-${path.slice(1) || 'home'}`);
+    if (!await page.evaluate(() => ['contrast', 'calm', 'bigger'].every((c) => document.documentElement.classList.contains(c)))) page.report('הבחירה בתפריט הנגישות לא נשמרה');
+  }
   await page.context().close();
 }
 

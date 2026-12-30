@@ -12,17 +12,19 @@
 <link rel="preload" href="/fonts/heebo-hebrew.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/features.css">
+<link rel="stylesheet" href="/a11y.css">
 </head>
 <body>
 <div class="head"><div class="wrap"><header id="header"></header></div></div>
 <script src="/icons.js"></script>
 <script src="/icons-more.js"></script>
 <script src="/base.js"></script>
+<script src="/a11y.js"></script>
 <main class="wrap">
 <h1 data-ic="calendar">ארכיון</h1>
 <p class="lead">מה נמדד בתחנה בכל יום.</p>
 <div class="months"><button id="prev" data-ic="prev" type="button">חודש קודם</button><h2 id="month"></h2><button id="next" class="end" data-ic="next" type="button">חודש הבא</button></div>
-<dl class="stats flat" id="summary"></dl>
+<div class="stats flat" id="summary"></div>
 <div class="scroll"><table id="table"></table></div>
 <p class="lead" id="status" role="status"></p>
 </main>

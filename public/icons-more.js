@@ -35,6 +35,7 @@
     page: `<path ${Y} d="M15 13h12v8H15z"/><path d="M10 5h20l9 9v29H10zM29 5v10h10M16 27h16M16 34h16"/>`,
     add: `<circle ${Y} cx="24" cy="24" r="9"/><circle cx="24" cy="24" r="18"/><path d="M24 15v18M15 24h18"/>`,
     undo: `<path ${Y} d="M18 28h14v8H18z"/><path d="M17 8L7 17l10 9M8 17h20a11 11 0 0 1 0 23H14"/>`,
+    access: `<circle ${Y} cx="24" cy="13" r="3.500"/><circle cx="24" cy="24" r="19"/><circle cx="24" cy="13" r="3"/><path d="M13 19.500l11 2.500 11-2.500M24 22v7l-5 10M24 29l5 10"/>`,
     bolt: `<path ${Y} d="M27 5L11 27h10l-3 16 18-24H25z"/><path d="M27 5L11 27h10l-3 16 18-24H25z"/>`,
     layout: `<path ${Y} d="M8 8h32v10H8z"/><rect x="7" y="7" width="34" height="34" rx="4"/><path d="M7 18h34M22 18v23"/>`,
   };

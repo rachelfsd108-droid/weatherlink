@@ -13,16 +13,18 @@
 <link rel="stylesheet" href="/leaflet/leaflet.css">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/features.css">
+<link rel="stylesheet" href="/a11y.css">
 </head>
 <body>
 <div class="head"><div class="wrap"><header id="header"></header></div></div>
 <script src="/icons.js"></script>
 <script src="/icons-more.js"></script>
 <script src="/base.js"></script>
+<script src="/a11y.js"></script>
 <main class="wrap">
 <h1 data-ic="radar">מכ"ם גשם</h1>
 <p class="lead">איפה יורד גשם עכשיו, ומה עבר כאן בשעתיים האחרונות.</p>
-<div class="map" id="map"></div>
+<div class="map" id="map" role="region" aria-label="מפת מכ&quot;ם גשם. חצים להזזה, פלוס ומינוס לשינוי הגודל"></div>
 <div class="player"><button type="button" id="play" data-ic="next">הפעלה</button><input type="range" id="frame" min="0" max="0" value="0" aria-label="זמן"><output id="when">–</output></div>
 <p class="credit">נתוני המכ"ם: <a href="https://www.rainviewer.com/" rel="noopener">RainViewer</a>. ייתכן שלא כל גשם קל מופיע.</p>
 <p class="lead" id="status" role="status"></p>

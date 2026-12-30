@@ -1,6 +1,7 @@
 const HOME = [31.70, 35.12];
 // The radar pictures stop at zoom 7, so closer zooms stretch them.
-const map = L.map('map', { center: HOME, zoom: 8, minZoom: 5, maxZoom: 10, scrollWheelZoom: false });
+const map = L.map('map', { center: HOME, zoom: 8, minZoom: 5, maxZoom: 10, scrollWheelZoom: false, zoomControl: false });
+L.control.zoom({ zoomInTitle: 'הגדלת המפה', zoomOutTitle: 'הקטנת המפה' }).addTo(map);
 map.attributionControl.setPrefix('<a href="https://leafletjs.com/" rel="noopener">Leaflet</a>');
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 10, opacity: 0.75, referrerPolicy: 'strict-origin-when-cross-origin', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a>' }).addTo(map);
 L.circleMarker(HOME, { radius: 7, color: '#0b2f66', weight: 3, fillColor: '#fcc21f', fillOpacity: 1 }).addTo(map).bindTooltip('ביתר עילית', { permanent: true, direction: 'top', offset: [0, -8] });

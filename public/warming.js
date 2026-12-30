@@ -6,7 +6,7 @@ api('/api/climate').then(({ yearly: { from, tempC } }) => {
   $('tiles').replaceChildren(...[['warm', 'השינוי', `${num(late - early)}°`], ['sun', 'השנה הכי חמה', `${from + top}, ${num(tempC[top])}°`], ['frost', 'השנה הכי קרירה', `${from + low}, ${num(tempC[low])}°`]].map(([ic, name, v]) => el('div', null, {}, withIcon('dt', ic, name), el('dd', v))));
   const W = innerWidth < 700 ? 420 : 900, H = 300, L = 44, R = 14, T = 14, B = 30, lo = 15, hi = 20;
   const x = (i) => L + (i / (tempC.length - 1)) * (W - L - R), y = (v) => H - B - ((v - lo) / (hi - lo)) * (H - T - B);
-  const readout = el('span'), show = (i) => { readout.textContent = `${from + i}: ${num(tempC[i])}°`; };
+  const readout = el('span', null, { 'aria-live': 'polite' }), show = (i) => { readout.textContent = `${from + i}: ${num(tempC[i])}°`; };
   const plot = svg('svg', { class: 'plot', viewBox: `0 0 ${W} ${H}`, tabindex: 0, role: 'img', style: 'height:auto', 'aria-label': `טמפרטורה שנתית ממוצעת, ${from} עד ${last}. חצים ימינה ושמאלה למעבר בין שנים` });
   for (let v = lo; v <= hi; v++) plot.append(svg('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--line)' }), svg('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, `${v}°`));
   for (let i = 0; i < tempC.length; i += W < 700 ? 25 : 15) plot.append(svg('text', { x: x(i), y: H - 8, 'text-anchor': i ? 'middle' : 'start' }, from + i));
