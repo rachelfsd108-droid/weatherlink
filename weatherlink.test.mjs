@@ -367,3 +367,55 @@ test('news: old items are paged and searchable, with a picture and a picture of 
   assert.equal((await list('')).news[0].photo, null);
   assert.equal((await call('/api/photo-of-day')).data, null);
 });
+
+test('feel: one answer an hour for each visitor, counted over three hours', async () => {
+  const { call } = site();
+  assert.equal((await call('/api/feel', { body: { v: 4 } })).status, 400);
+  assert.deepEqual((await call('/api/feel', { body: { v: -1 } })).data, { '-1': 1 });
+  assert.deepEqual((await call('/api/feel', { body: { v: -2 } })).data, { '-2': 1 });
+  assert.deepEqual((await call('/api/feel', { body: { v: -2 }, ip: '2.2.2.2' })).data, { '-2': 2 });
+  assert.deepEqual((await call('/api/home', { now: NOW + 4 * 3_600_000 })).data.feel, {});
+});
+
+test('the manager adds broadcasts, videos, routes, answers and social links', async () => {
+  const { call, login } = site();
+  const cookie = await login();
+  const add = async (body, who = cookie) => (await call('/api/admin/item', { body, cookie: who })).status;
+  const video = { kind: 'video', title: 'ברד', body: '', url: 'https://example.com/v' };
+  assert.equal(await add(video, ''), 401);
+  for (const url of ['', 'http://example.com', 'javascript:alert(1)', 'example']) assert.equal(await add({ ...video, url }), 400);
+  assert.equal(await add({ ...video, kind: 'constructor' }), 400);
+  assert.equal(await add({ kind: 'faq', title: 'מתי?', body: '' }), 400);
+  assert.equal(await add(video), 200);
+  assert.equal(await add({ kind: 'faq', title: 'מתי?', body: 'מחר' }), 200);
+  assert.equal(await add({ ...video, id: 1, title: 'ברד כבד' }), 200);
+  assert.deepEqual((await call('/api/items')).data.map((i) => i.title), ['ברד כבד', 'מתי?']);
+  assert.equal((await call('/api/admin/item-delete', { body: { id: 1 }, cookie })).status, 200);
+  assert.equal((await call('/api/items')).data.length, 1);
+});
+
+test('news pops up again when the manager asks, and an edit keeps that moment', async () => {
+  const { call, login } = site();
+  const cookie = await login(), later = NOW + 5 * 86_400_000;
+  const pop = async () => (await call('/api/news')).data.news[0].pop;
+  await call('/api/admin/news', { body: { title: 'גשם', body: '', pop: false }, cookie });
+  assert.equal(await pop(), 0);
+  assert.equal((await call('/api/admin/news-pop', { body: { id: 1, on: true } })).status, 401);
+  await call('/api/admin/news-pop', { body: { id: 1, on: true }, cookie, now: later });
+  await call('/api/admin/news', { body: { id: 1, title: 'גשם חזק', body: '', pop: true }, cookie, now: later });
+  assert.equal(await pop(), later);
+  await call('/api/admin/news-pop', { body: { id: 1, on: false }, cookie });
+  assert.equal(await pop(), 0);
+});
+
+test('monthly report: uses the station\'s own rain count when it is higher', async () => {
+  const { env, call } = site();
+  await call('/api/me');
+  await env.db.prepare("INSERT INTO days VALUES ('2026-05-02', 10, 20, 30, 5, 1, 280)").run();
+  assert.equal((await call('/api/report?month=2026-05')).data.rainMm, 5);
+  await env.db.prepare("INSERT INTO kv VALUES ('rain:2026-05', '40', 1)").run();
+  assert.equal((await call('/api/report?month=2026-05')).data.rainMm, 40);
+  assert.equal((await call('/api/climate')).data.months.find((m) => m.month === '2026-05').rainMm, 40);
+  assert.equal((await call('/api/report?month=2026-06')).data.rainMm, null);
+  assert.equal((await call('/api/report?month=x')).status, 400);
+});

@@ -46,3 +46,6 @@ h3[data-ic], .tiles dd:has(> .ic) { display: flex; align-items: center; gap: .4e
 @media (max-width: 800px) { th, td { padding: 10px 8px; } }
 h2:has(> .ic) { display: flex; align-items: center; gap: .4em; } .post > h2 { margin-bottom: 4px; }
 .photos.one { grid-template-columns: minmax(0, 720px); } .post > img, #news li > img { display: block; width: 100%; max-width: 640px; border-radius: var(--round); margin-top: 12px; } #news li { flex-wrap: wrap; } #allNews { margin-top: 14px; }
+.feel button { flex-direction: column; gap: 2px; min-width: 64px; } .feel button[aria-pressed=true] small { color: inherit; }
+.social { display: flex; flex-wrap: wrap; gap: 4px 18px; } #items .words { white-space: pre-line; } #items .post .btn { margin-top: 10px; } .tiles small { color: var(--muted); }
+#items summary .ic { vertical-align: middle; margin-inline-end: 6px; } #month { align-self: center; }

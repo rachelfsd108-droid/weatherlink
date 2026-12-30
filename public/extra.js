@@ -30,7 +30,15 @@ function renderWear(c, votes, today, stale) {
   $('wear').replaceChildren(wearIcon(feels), el('b', words + (c.rainRateMmH > 0 ? ', ומטרייה' : '')), voteButtons('wear', today, votes, 'ההמלצה מתאימה?'));
 }
 
-function renderMatters(c, month, today) {
+// Dust levels by PM10, in micrograms per cubic metre.
+const dustWords = (v) => (v < 50 ? 'האוויר נקי מאבק' : v < 150 ? 'מעט אבק באוויר' : v < 300 ? 'אובך' : 'אובך כבד, כדאי לצמצם שהייה בחוץ');
+// Enough sun for a solar water heater is about six hours of it.
+function boilerWords(today) {
+  if (today?.sunS == null) return null;
+  const hours = today.sunS / HOUR * 1000, sun = hours < 1 ? 'כמעט בלי שמש היום' : `כ-${Math.round(hours)} שעות שמש היום`;
+  return hours >= 6 ? `השמש אמורה להספיק לדוד: ${sun}` : hours >= 3 ? `ייתכן שיהיה צורך בבוילר: ${sun}` : `כדאי להדליק את הבוילר: ${sun}`;
+}
+function renderMatters(c, month, today, ahead, dust) {
   const lines = [];
   if (c) {
     const s = month.season, rain = [];
@@ -45,6 +53,14 @@ function renderMatters(c, month, today) {
     if (gap <= -1) air.push('הרוח מוסיפה לקור');
     else if (gap >= 1) air.push('הלחות מוסיפה לחום');
     if (air.length) lines.push(['breeze', air.join(', '), '/climate']);
+    const trend = c.pressureTrendHpa;
+    if (trend != null && Math.abs(trend) >= 0.7) lines.push(['gauge', `לחץ האוויר ${trend > 0 ? 'עולה, סימן להתייצבות' : 'יורד, סימן לשינוי במזג האוויר'}`, '/#chartsSection']);
+  }
+  const boiler = boilerWords(ahead.find((d) => d.day === today));
+  if (boiler) lines.push(['heater', boiler, null]);
+  if (dust) {
+    const later = dust.peak.pm10 >= 150 && dust.pm10 < 150 ? `, ואובך צפוי ${when(dust.peak.t)}` : '';
+    lines.push(['dust', `${dustWords(dust.pm10)}${later} (הערכה: ${Math.round(dust.pm10)} מק"ג למ"ק)`, null]);
   }
   const m = month.measured;
   if (m?.n >= 5) {
@@ -52,8 +68,31 @@ function renderMatters(c, month, today) {
     lines.push(['temp', Math.abs(diff) < 0.5 ? 'החודש קרוב לממוצע של העונה' : `החודש ${diff > 0 ? 'חם' : 'קר'} מהממוצע בירושלים ב-${num(Math.abs(diff))}°`, '/climate']);
   }
   $('mattersSection').hidden = !lines.length;
-  $('matters').replaceChildren(...lines.map(([ic, words, href]) => el('li', null, {}, icon(ic), el('a', words, { href }))));
+  $('matters').replaceChildren(...lines.map(([ic, words, href]) => el('li', null, {}, icon(ic), href ? el('a', words, { href }) : el('span', words))));
 }
+
+// How it feels outside, by the people who are there. The strongest answer of the last three hours leads.
+const FEELS = [[-3, 'קפוא', 'frost'], [-2, 'קר', 'coat'], [-1, 'קריר', 'jacket'], [0, 'נעים', 'longsleeve'], [1, 'חמים', 'tshirt'], [2, 'חם', 'sun'], [3, 'לוהט', 'warm']];
+function renderFeel(counts) {
+  let box = $('feelSection');
+  if (!box) {
+    box = el('section', null, { id: 'feelSection' }, withIcon('h2', 'temp', 'איך ההרגשה בחוץ עכשיו?'), el('p', null, { class: 'lead', role: 'status' }), el('div', null, { class: 'ranges feel', role: 'group', 'aria-label': 'איך ההרגשה בחוץ' }));
+    $('mattersSection').after(box);
+  }
+  const total = Object.values(counts).reduce((a, b) => a + b, 0), top = FEELS.reduce((a, b) => ((counts[b[0]] ?? 0) > (counts[a[0]] ?? 0) ? b : a));
+  box.querySelector('p').textContent = !total ? 'עוד אין תשובות בשלוש השעות האחרונות. אפשר לענות ראשונים.' : `רוב התשובות: ${top[1]}. ${total === 1 ? 'תשובה אחת' : `${total} תשובות`} בשלוש השעות האחרונות.`;
+  const [at, mine] = (store.get('feel') ?? '').split('|').map(Number);
+  box.querySelector('.feel').replaceChildren(...FEELS.map(([v, name, ic]) => {
+    const n = counts[v] ?? 0, b = withIcon('button', ic, name, { type: 'button', 'aria-pressed': Date.now() - at < HOUR && mine === v });
+    if (n) b.append(el('small', `${Math.round((n / total) * 100)}%`));
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      try { const now = await api('/api/feel', { v }); store.set('feel', `${Date.now()}|${v}`); renderFeel(now); } catch (err) { b.disabled = false; box.querySelector('p').textContent = err.message; }
+    });
+    return b;
+  }));
+}
+
 
 // Each activity: icon, name, and whether the coming hours suit it.
 const ACTIVITIES = [
@@ -207,7 +246,8 @@ function renderPictures({ news, photoOfDay: p, today }) {
 function extras(data) {
   const stale = !data.current || Date.now() - Date.parse(data.current.measuredAt) > 45 * 60_000;
   renderWear(data.current, data.wearVotes, data.today, stale);
-  renderMatters(stale ? null : data.current, data.month, data.today);
+  renderMatters(stale ? null : data.current, data.month, data.today, data.ahead, data.dust);
+  renderFeel(data.feel);
   renderTimes(data.current, data.hourly, stale);
   renderTabs(data.hourly);
   renderDayDetails(data.ahead);

@@ -6,10 +6,12 @@ const STATION_URL = 'https://www.weatherlink.com/';
 const MENU = [
   ['תחזית', [['/#adviceSection', 'מה מתאים היום', 'bulb'], ['/#hourlySection', 'שעתי', 'clock'], ['/#daysSection', 'יומי', 'calendar'], ['/cities', 'הארץ והעולם', 'globe'], ['/votes', 'תחזיות אהובות', 'heart']]],
   ['מה קורה עכשיו', [['/#measuredSection', 'עכשיו בפירוט', 'station'], ['/radar', 'מכ"ם גשם', 'radar'], ['/radar#sat', 'לוויין', 'satellite'], ['/rain', 'גשם', 'rain'], ['/news', 'חדשות', 'news'], ['/#chartsSection', 'גרפים', 'chart']]],
-  ['מה היה', [['/archive', 'ארכיון', 'calendar'], ['/climate', 'ממוצעים ושיאים', 'trophy'], ['/rain#seasonsBox', 'עונות גשם', 'drop'], ['/snow', 'שלג', 'snowman'], ['/warming', 'התחממות', 'warm']]],
-  ['קהילה', [['/forum', 'פורום', 'chat'], ['/photos', 'תמונות', 'camera'], ['/photos#day', 'תמונת היום', 'sun'], ['/votes#poll-box', 'העונה הכי טובה', 'part']]],
+  ['מה היה', [['/archive', 'ארכיון', 'calendar'], ['/climate', 'ממוצעים ושיאים', 'trophy'], ['/rain#seasonsBox', 'עונות גשם', 'drop'], ['/reports', 'דוחות חודשיים', 'page'], ['/snow', 'שלג', 'snowman'], ['/warming', 'התחממות', 'warm']]],
+  ['קהילה', [['/forum', 'פורום', 'chat'], ['/photos', 'תמונות', 'camera'], ['/photos#day', 'תמונת היום', 'sun'], ['/#feelSection', 'איך ההרגשה בחוץ', 'temp'], ['/votes#poll-box', 'העונה הכי טובה', 'part']]],
   ['עוד באתר', [['/tips', 'טיפים ומיתוסים', 'question'], ['/blessings', 'ברכות ותפילות', 'book'], ['/#arrangeSection', 'סידור הדף', 'layout'], ['/about', 'אודות', 'info'], ['/contact', 'צרו קשר', 'mail']]],
 ];
+// What the manager can add: name and icon of each kind.
+const ITEM_KINDS = { live: ['שידור חי', 'camera'], video: ['סרטונים', 'eye'], route: ['מסלולי ריצה', 'run'], faq: ['שאלות ותשובות', 'question'], social: ['רשתות חברתיות', 'globe'] };
 const HOUR = 3_600_000;
 const TZ = 'Asia/Jerusalem';
 const $ = (id) => document.getElementById(id);
@@ -125,6 +127,13 @@ function clothing(f) {
       return withIcon('a', 'page', title, at === href ? { href, 'aria-current': 'page' } : { href });
     })));
   }).catch(() => {});
+  // The manager's own content joins the menu once there is any, and the social links go to the bottom of the page.
+  api('/api/items').then((items) => {
+    const kinds = Object.entries(ITEM_KINDS).filter(([kind]) => kind !== 'social' && items.some((i) => i.kind === kind));
+    if (kinds.length) side.querySelector('nav').append(el('section', null, {}, withIcon('b', 'eye', 'לראות ולקרוא'), ...kinds.map(([kind, [name, ic]]) => link([`/more#${kind}`, name, ic]))));
+    const social = items.filter((i) => i.kind === 'social');
+    if (social.length) document.querySelector('footer .wrap')?.append(el('p', null, { class: 'social' }, ...social.map((i) => withIcon('a', 'globe', i.title, { href: i.url, rel: 'noopener' }))));
+  }).catch(() => {});
   const toggle = withIcon('button', 'menu', 'תפריט', { type: 'button', 'aria-controls': 'sidebar', 'aria-expanded': 'false' });
   const shade = el('div', null, { class: 'shade' });
   const open = (on) => {
@@ -163,18 +172,20 @@ function clothing(f) {
 
 // News marked "pop" appears by itself: shortly after arriving, then every few minutes. A closed item stays closed.
 const popups = (() => {
+  // `pop` is 1, or the moment the manager asked to pop the item again. Then it returns also to those who closed it.
+  const since = (n) => Math.max(n.t, n.pop), keyOf = (n) => (n.pop > 1 ? `${n.id}:${n.pop}` : n.id);
   let items = [], next = 0, started = false;
   let closed = [];
   try { closed = JSON.parse(localStorage.getItem('closedNews')) ?? []; } catch { /* storage is off */ }
   function show() {
     document.querySelector('.pop')?.remove();
-    const open = items.filter((n) => !closed.includes(n.id));
+    const open = items.filter((n) => !closed.includes(keyOf(n)));
     if (!open.length) return;
     const item = open[next++ % open.length];
     const close = withIcon('button', 'close', 'סגירה', { type: 'button' });
     const box = el('aside', null, { class: 'pop', role: 'status' }, withIcon('b', 'news', item.title), ...(item.body ? [el('p', item.body)] : []), close);
     close.addEventListener('click', () => {
-      closed = [...closed, item.id].slice(-50);
+      closed = [...closed, keyOf(item)].slice(-50);
       try { localStorage.setItem('closedNews', JSON.stringify(closed)); } catch { /* storage is off */ }
       box.remove();
     });
@@ -182,7 +193,7 @@ const popups = (() => {
     setTimeout(() => box.remove(), 20_000);
   }
   return (news) => {
-    items = news.filter((n) => n.pop && Date.now() - n.t < 72 * HOUR);
+    items = news.filter((n) => n.pop && Date.now() - since(n) < 72 * HOUR);
     if (started) return;
     started = true;
     setTimeout(show, 6_000);

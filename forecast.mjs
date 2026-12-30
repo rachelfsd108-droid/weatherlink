@@ -20,6 +20,7 @@ const DAILY = {
   rainChance: 'precipitation_probability_max',
   gustKmh: 'wind_gusts_10m_max',
   uvMax: 'uv_index_max',
+  sunS: 'sunshine_duration',
   sunrise: 'sunrise',
   sunset: 'sunset',
 };
@@ -52,6 +53,15 @@ export async function fetchForecast({ latitude, longitude, fetchImpl = fetch }) 
   if (!res.ok) throw new Error(`Forecast HTTP ${res.status}`);
   const body = await res.json();
   return { fetchedAt: Date.now(), hourly: toRows(body.hourly, HOURLY), daily: toRows(body.daily, DAILY) };
+}
+
+// Dust in the air around the city, in micrograms per cubic metre. A model's estimate (CAMS, through Open-Meteo), not a measurement.
+export async function fetchDust({ latitude, longitude, fetchImpl = fetch }) {
+  const url = new URL('https://air-quality-api.open-meteo.com/v1/air-quality');
+  url.search = new URLSearchParams({ latitude, longitude, hourly: 'pm10,pm2_5', timezone: 'Asia/Jerusalem', timeformat: 'unixtime', forecast_days: '3' });
+  const res = await fetchImpl(url, { signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`Dust HTTP ${res.status}`);
+  return toRows((await res.json()).hourly, { pm10: 'pm10', pm25: 'pm2_5' });
 }
 
 // Other cities, for the cities page. Names are ours; coordinates are the city centres.

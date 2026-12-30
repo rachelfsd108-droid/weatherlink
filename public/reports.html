@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>דוחות חודשיים</title>
+<meta name="description" content="סיכום מזג האוויר בביתר עילית לפי חודשים">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/img/logo.svg">
+<link rel="apple-touch-icon" href="/img/icon-192.png">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="preload" href="/fonts/plex-hebrew-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/features.css">
+</head>
+<body>
+<div class="head"><div class="wrap"><header id="header"></header></div></div>
+<script src="/icons.js"></script>
+<script src="/icons-more.js"></script>
+<script src="/base.js"></script>
+<main class="wrap">
+<h1 data-ic="page">דוחות חודשיים</h1>
+<div class="row"><button type="button" id="prev" data-ic="prev">החודש הקודם</button><b id="month"></b><button type="button" id="next" data-ic="next">החודש הבא</button></div>
+<p class="lead" id="status" role="status"></p>
+<section id="report" hidden><h2 data-ic="calendar">סיכום החודש</h2><dl class="tiles" id="tiles"></dl><ul class="list card" id="words"></ul></section>
+<section id="topSection" hidden><h2 data-ic="trophy">החודשים הבולטים</h2><p class="lead">מתוך כל החודשים שנמדדו כאן. הטמפרטורה היא הממוצע של היום והלילה.</p><dl class="tiles" id="top"></dl></section>
+</main>
+<script src="/reports.js"></script>
+</body>
+</html>

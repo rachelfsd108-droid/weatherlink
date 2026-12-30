@@ -193,16 +193,20 @@ async function load() {
   fill('guestPhotos', [['camera', 'תמונה'], ['pencil', 'כיתוב'], ['user', 'מי שלח'], ['clock', 'מתי'], ['pencil', 'פעולות']], s.guestPhotos.map((p) => cells(thumb(`/api/admin/guest-photo?id=${p.id}`, p.caption), words(p.caption), p.name, ago(p.t),
     actions(button('ok', 'אישור', () => act('guest-photo-approve', { id: p.id }, 'התמונה עלתה לאתר.')), deleteButton(() => act('guest-photo-delete', { id: p.id }, 'התמונה נמחקה.'))))), 'אין תמונות שמחכות.');
   fill('contacts', [['mail', 'פנייה'], ['send', 'איך לחזור'], ['clock', 'מתי'], ['pencil', 'פעולות']], s.contacts.map((c) => cells(words(c.name, c.body), c.reply, ago(c.t), actions(deleteButton(() => act('contact-delete', { id: c.id }, 'הפנייה נמחקה.'))))), 'אין פניות.');
-  fill('newsList', [['news', 'חדשה'], ['clock', 'מתי'], ['bell', 'קופצת'], ['camera', 'תמונה'], ['pencil', 'פעולות']], s.news.map((n) => cells(words(n.title, n.body), ago(n.t), n.pop ? 'כן' : 'לא', newsPhoto(n, s.photos),
-    actions(button('pencil', 'עריכה', () => editNews(n)), deleteButton(() => act('news-delete', { id: n.id }, 'החדשה נמחקה.'))))), 'עוד אין חדשות.');
+  fill('newsList', [['news', 'חדשה'], ['clock', 'מתי'], ['bell', 'קופצת'], ['camera', 'תמונה'], ['pencil', 'פעולות']], s.news.map((n) => cells(words(n.title, n.body), ago(n.t), popping(n) ? withIcon('span', 'bell', 'קופצת עכשיו') : 'לא', newsPhoto(n, s.photos),
+    actions(popping(n) ? button('close', 'להפסיק להקפיץ', () => act('news-pop', { id: n.id, on: false }, 'החדשה כבר לא קופצת.')) : button('bell', 'להקפיץ עכשיו', () => act('news-pop', { id: n.id, on: true }, 'החדשה קופצת באתר במשך שלושה ימים.')), button('pencil', 'עריכה', () => editNews(n)), deleteButton(() => act('news-delete', { id: n.id }, 'החדשה נמחקה.'))))), 'עוד אין חדשות.');
   if (!$('photoList').contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') fill('photoList', [['camera', 'תמונה'], ['pencil', 'כיתוב'], ['sun', 'תמונת היום'], ['pencil', 'פעולות']], s.photos.map(photoRow), 'עוד אין תמונות.');
   fill('pageList', [['page', 'דף'], ['clock', 'עודכן'], ['pencil', 'פעולות']], s.pages.map((p) => cells(el('a', p.title, { href: `/page?id=${p.id}` }), ago(p.t),
     actions(button('pencil', 'עריכה', () => editPage(p)), deleteButton(() => act('page-delete', { id: p.id }, 'הדף נמחק.'))))), 'עוד אין דפים.');
+  fill('itemList', [['tag', 'סוג'], ['pencil', 'מה כתוב'], ['globe', 'קישור'], ['pencil', 'פעולות']], s.items.map((i) => cells(withIcon('span', ITEM_KINDS[i.kind][1], ITEM_KINDS[i.kind][0]), words(i.title, i.body), i.url ? el('a', new URL(i.url).hostname, { href: i.url, target: '_blank', rel: 'noopener', dir: 'ltr' }) : '',
+    actions(button('pencil', 'עריכה', () => editItem(i)), deleteButton(() => act('item-delete', { id: i.id }, 'הפריט נמחק.'))))), 'עוד לא הוספת כלום.');
   if (s.message && !$('mTitle').value && !$('mText').value) { $('mTitle').value = s.message.title; $('mText').value = s.message.text; }
   renderHome(s);
   route();
   await loadPosts();
 }
+// A news item pops up for three days from when it was written, or from when the manager asked again.
+const popping = (n) => Boolean(n.pop) && Date.now() - Math.max(n.t, n.pop) < 72 * HOUR;
 // Any picture already on the site can go with a news item.
 function newsPhoto(n, photos) {
   const pick = el('select', null, {}, el('option', 'בלי תמונה', { value: '' }), ...photos.map((p) => el('option', p.caption, { value: p.id })));
@@ -234,7 +238,7 @@ screens.forEach((node, i) => {
   node.dataset.screen ??= `more${i}`;
 });
 // Where each thing written here shows on the site.
-const PLACES = { forecast: ['/#daysSection', 'דף הבית, "הימים הקרובים"'], hours: ['/#hourlySection', 'דף הבית, "השעות הקרובות"'], message: ['/', 'ראש דף הבית'], news: ['/news', 'דף החדשות ודף הבית'], photos: ['/photos', 'דף התמונות'], pages: ['/', 'התפריט, "דפים נוספים"'],
+const PLACES = { forecast: ['/#daysSection', 'דף הבית, "הימים הקרובים"'], hours: ['/#hourlySection', 'דף הבית, "השעות הקרובות"'], message: ['/', 'ראש דף הבית'], news: ['/news', 'דף החדשות ודף הבית'], photos: ['/photos', 'דף התמונות'], pages: ['/', 'התפריט, "דפים נוספים"'], items: ['/more', 'דף "לראות ולקרוא", ובתפריט'],
   pending: ['/forum', 'הפורום, אחרי אישור'], guests: ['/photos', 'דף התמונות, אחרי אישור'], contacts: [null, 'רק כאן'], forum: ['/forum', 'הפורום'], compare: [null, 'רק כאן'], reminders: [null, 'רק כאן'] };
 const place = (key, before = '') => { const [href, name] = PLACES[key] ?? []; return !name ? null : href ? withIcon('a', 'eye', before + name, { href, class: 'see' }) : withIcon('span', 'lock', name, { class: 'see' }); };
 for (const n of screens) if (PLACES[n.dataset.screen]?.[0]) n.querySelector('h2').after(place(n.dataset.screen, 'מופיע באתר: '));
@@ -246,7 +250,7 @@ function renderHome(s) {
     hours: s.hours.some((h) => h.own) ? `שעות עם ערכים שלך: ${s.hours.filter((h) => h.own).length}` : 'הכול לפי המחשב', photos: s.photoOfDay ? 'נבחרה תמונת יום' : 'לא נבחרה תמונת יום',
     forum: 'חיפוש ומחיקה של הודעות', compare: 'מה נחזה ומה נמדד ב-30 הימים האחרונים',
     message: s.message ? `מוצגת: ${s.message.title}` : 'אין הודעה באתר', news: s.news[0] ? `האחרונה: ${s.news[0].title}` : 'עוד אין חדשות',
-    pages: s.pages.length ? `דפים באתר: ${s.pages.length}` : 'עוד אין דפים', reminders: s.reminders.on ? 'פועלות' : 'כבויות',
+    pages: s.pages.length ? `דפים באתר: ${s.pages.length}` : 'עוד אין דפים', reminders: s.reminders.on ? 'פועלות' : 'כבויות', items: s.items.length ? `פריטים באתר: ${s.items.length}` : 'עוד לא הוספת כלום',
   };
   for (const [key, n] of Object.entries(waiting)) state[key] = n ? `מחכות: ${n}` : 'אין מה לאשר';
   if (!waiting.contacts) state.contacts = 'אין פניות';
@@ -329,6 +333,29 @@ $('newsForm').addEventListener('submit', async (e) => {
 const pageForm = formFor('pageForm', 'pageFormTitle', 'gCancel', 'הוספת דף', 'עריכת דף');
 $('gCancel').addEventListener('click', () => { $('gRemoveRow').hidden = true; });
 function editPage(p) { $('pageForm').reset(); $('gTitle').value = p.title; $('gBody').value = p.body; $('gRemoveRow').hidden = !p.picture; pageForm.edit(p.id); }
+const itemForm = formFor('itemForm', 'itemFormTitle', 'iCancel', 'הוספה', 'עריכה');
+// The form asks only for what the chosen kind needs.
+function itemFields() {
+  const kind = $('iKind').value, name = (id, words) => { $(id).lastChild.data = words; };
+  name('iTitleName', { faq: 'השאלה', social: 'שם הרשת' }[kind] ?? 'כותרת');
+  name('iBodyName', kind === 'faq' ? 'התשובה' : 'תיאור, לא חובה');
+  name('iUrlName', kind === 'route' ? 'קישור למפה, לא חובה' : 'קישור');
+  $('iBodyRow').hidden = kind === 'social';
+  $('iUrlRow').hidden = kind === 'faq';
+  $('iBody').required = kind === 'faq';
+  $('iUrl').required = !['faq', 'route'].includes(kind);
+}
+$('iKind').append(...Object.entries(ITEM_KINDS).map(([kind, [name]]) => el('option', name, { value: kind })));
+$('iKind').addEventListener('change', itemFields);
+// The names of the fields get their icons only when the page is ready.
+addEventListener('DOMContentLoaded', itemFields);
+$('itemForm').addEventListener('reset', () => setTimeout(itemFields));
+function editItem(i) { $('iKind').value = i.kind; $('iTitle').value = i.title; $('iBody').value = i.body; $('iUrl').value = i.url; itemFields(); itemForm.edit(i.id); }
+$('itemForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const kind = $('iKind').value;
+  if (await act('item', { id: itemForm.id(), kind, title: $('iTitle').value, body: kind === 'social' ? '' : $('iBody').value, url: kind === 'faq' ? '' : $('iUrl').value }, 'נשמר ומופיע באתר.')) itemForm.reset();
+});
 const photoForm = formFor('photoForm', 'photoFormTitle', 'pCancel', 'הוספת תמונה', '');
 const opened = async (file) => { try { return await shrink(file); } catch { say('לא הצלחתי לפתוח את התמונה. כדאי לנסות קובץ JPG או PNG.'); return null; } };
 $('pageForm').addEventListener('submit', async (e) => {

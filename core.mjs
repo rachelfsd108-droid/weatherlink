@@ -2,7 +2,7 @@
 import { Buffer } from 'node:buffer';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { NORMALS, YEARLY, normalSoFar, seasonStart } from './climate.mjs';
-import { fetchCities, fetchForecast } from './forecast.mjs';
+import { fetchCities, fetchDust, fetchForecast } from './forecast.mjs';
 import { DEFAULTS, channelsReady, compose, dueNow, send } from './notify.mjs';
 import { createClient, toMetric } from './weatherlink.mjs';
 
@@ -37,6 +37,8 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS guest_photos (id INTEGER PRIMARY KEY, name TEXT NOT NULL, caption TEXT NOT NULL, data TEXT NOT NULL, who TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, reply TEXT NOT NULL, body TEXT NOT NULL, who TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS votes (kind TEXT NOT NULL, k TEXT NOT NULL, who TEXT NOT NULL, v INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (kind, k, who))',
+  // The manager's own content: live broadcast, videos, routes, questions and social links.
+  'CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, url TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS attempts (who TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS attempts_who ON attempts (who, t)',
 ];
@@ -108,6 +110,8 @@ export async function collect(env, now = Date.now()) {
     // The station updates about every 15 minutes, so most polls repeat a known reading.
     if (Date.parse(reading.measuredAt) > (last?.t ?? 0)) {
       await saveReading(db, reading);
+      // The station's own count of the month's rain, which also covers days before this site began. The last value of a month stays.
+      if (reading.rainMonthMm != null) await putKv(db, `rain:${dayOf(Date.parse(reading.measuredAt)).slice(0, 7)}`, reading.rainMonthMm, now);
       await buildCharts(db, now);
     }
     await putKv(db, 'status', { ok: true }, now);
@@ -127,6 +131,7 @@ export async function collect(env, now = Date.now()) {
   if (now - (kv.citiesTried?.t ?? 0) >= CITIES_EVERY - 60_000) {
     // Marked before the request, so a failing service is asked once an hour and not every five minutes.
     await putKv(db, 'citiesTried', 1, now);
+    try { await putKv(db, 'dust', await fetchDust({ latitude: env.FORECAST_LAT || '31.70', longitude: env.FORECAST_LON || '35.12', fetchImpl: env.fetchImpl }), now); } catch (err) { console.error(`Dust: ${err.message}`); }
     try { await putKv(db, 'cities', await fetchCities({ fetchImpl: env.fetchImpl }), now); } catch (err) { console.error(`Cities: ${err.message}`); }
   }
 }
@@ -294,11 +299,24 @@ async function withEdits(db, forecast, now) {
   }) };
 }
 
+// Dust now, and the dustiest hour of the coming day.
+function dustNow(kept, now) {
+  if (!kept || now - kept.t > FORECAST_MAX_AGE) return null;
+  const next = kept.value.filter((h) => h.pm10 !== null && h.t + HOUR > now && h.t < now + 24 * HOUR);
+  if (!next.length) return null;
+  return { ...next[0], peak: next.reduce((a, b) => (b.pm10 > a.pm10 ? b : a)) };
+}
+// How visitors say it feels outside, over the last three hours: { level: votes }.
+const FEEL_MS = 3 * HOUR;
+const feelNow = async (db, now) => Object.fromEntries((await rows(db.prepare("SELECT v, COUNT(*) AS n FROM votes WHERE kind = 'feel' AND t > ? GROUP BY v").bind(now - FEEL_MS))).map((r) => [r.v, r.n]));
+// Rain by month as the station counts it: { 'YYYY-MM': mm }.
+const countedRain = async (db) => Object.fromEntries((await rows(db.prepare("SELECT k, v FROM kv WHERE k >= 'rain:' AND k < 'rain;'"))).map((r) => [r.k.slice(5), JSON.parse(r.v)]));
+
 async function home(env, now) {
   const { db } = env;
   const today = dayOf(now);
-  const [kv, last, past, mine, news, photos, threads, month, dayVotes, wearVotes, picture] = await Promise.all([
-    getKv(db, 'status', 'forecast', 'message'),
+  const [kv, last, past, mine, news, photos, threads, month, dayVotes, wearVotes, picture, feel] = await Promise.all([
+    getKv(db, 'status', 'forecast', 'message', 'dust'),
     db.prepare('SELECT data FROM readings ORDER BY t DESC LIMIT 1').first(),
     rows(db.prepare('SELECT * FROM days WHERE day >= ? AND day <= ? ORDER BY day').bind(addDays(today, -3), today)),
     ownDays(db, today),
@@ -309,6 +327,7 @@ async function home(env, now) {
     rows(db.prepare(VOTES).bind('day', today)),
     rows(db.prepare(VOTES).bind('wear', today)),
     photoOfDay(db),
+    feelNow(db, now),
   ]);
   // An old forecast misleads more than a missing one.
   const forecast = await withEdits(db, kv.forecast && now - kv.forecast.t < FORECAST_MAX_AGE ? kv.forecast.value : null, now);
@@ -321,7 +340,7 @@ async function home(env, now) {
     // The parts stay inside the day's own high and low, whoever wrote them.
     const within = (part) => part && { tempC: Math.min(shown.maxC, Math.max(shown.minC, part.tempC)) };
     ahead.push({ ...shown, parts: { morning: within(p.morning), noon: { tempC: shown.maxC }, night: { tempC: shown.minC } },
-      sunrise: m?.sunrise ?? null, sunset: m?.sunset ?? null, uvMax: m?.uvMax ?? null, visibilityM: p.noon?.visibilityM ?? null, votes: liked[day] ?? { up: 0, down: 0 } });
+      sunrise: m?.sunrise ?? null, sunset: m?.sunset ?? null, uvMax: m?.uvMax ?? null, sunS: m?.sunS ?? null, visibilityM: p.noon?.visibilityM ?? null, votes: liked[day] ?? { up: 0, down: 0 } });
   }
   const message = kv.message?.value;
   return {
@@ -334,6 +353,7 @@ async function home(env, now) {
     hourly: forecast?.hourly.filter((h) => h.t + HOUR > now).slice(0, 48) ?? [],
     sun: model[today] ? { sunrise: model[today].sunrise, sunset: model[today].sunset } : null,
     message: message && message.until > now ? message : null,
+    dust: dustNow(kv.dust, now), feel,
     news, photos, photoOfDay: picture, threads, month,
     wearVotes: tally(wearVotes)[today] ?? { up: 0, down: 0 },
   };
@@ -371,13 +391,15 @@ const GET = {
     const today = dayOf(ctx.now);
     // Days with under 48 readings (half a day) would pull averages and lows the wrong way.
     const top = (field, order) => db.prepare(`SELECT day, ${field} AS v FROM days WHERE ${field} IS NOT NULL ORDER BY ${field} ${order} LIMIT 1`).first();
-    const [months, hot, cold, gust, wet, first] = await Promise.all([
+    const [months, hot, cold, gust, wet, first, counted] = await Promise.all([
       rows(db.prepare('SELECT substr(day, 1, 7) AS month, AVG(CASE WHEN n >= 48 THEN maxC END) AS maxC, AVG(CASE WHEN n >= 48 THEN minC END) AS minC, SUM(rainMm) AS rainMm, SUM(rainMm >= 1) AS rainDays, COUNT(*) AS days FROM days GROUP BY 1 ORDER BY 1 DESC LIMIT 240')),
       top('maxC', 'DESC'), top('minC', 'ASC'), top('gustKmh', 'DESC'), top('rainMm', 'DESC'),
       db.prepare('SELECT MIN(day) AS day FROM days').first(),
+      countedRain(db),
     ]);
     const seasons = {};
     for (const m of months) {
+      m.rainMm = Math.max(m.rainMm ?? 0, counted[m.month] ?? 0);
       const s = (seasons[seasonStart(`${m.month}-01`)] ??= { start: seasonStart(`${m.month}-01`), rainMm: 0, rainDays: 0 });
       s.rainMm += m.rainMm ?? 0;
       s.rainDays += m.rainDays ?? 0;
@@ -393,6 +415,17 @@ const GET = {
     for (const d of days) d.icon ||= 'part';
     return json({ days, season: Object.fromEntries(season.map((s) => [s.k, s.n])) });
   },
+  // One month in summary, beside the long-term average.
+  '/api/report': async ({ db }, url, ctx) => {
+    const today = dayOf(ctx.now), month = url.searchParams.get('month') ?? today.slice(0, 7);
+    if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(month)) throw new Refused('חודש לא תקין.');
+    const [days, first, counted] = await Promise.all([
+      rows(db.prepare('SELECT * FROM days WHERE day >= ? AND day <= ? ORDER BY day').bind(`${month}-01`, `${month}-31`)),
+      db.prepare('SELECT MIN(day) AS day FROM days').first(), countedRain(db),
+    ]);
+    return json({ month, today, first: first?.day ?? null, days, normal: NORMALS[Number(month.slice(5)) - 1], rainMm: days.length ? Math.max(days.reduce((a, d) => a + (d.rainMm ?? 0), 0), counted[month] ?? 0) : null });
+  },
+  '/api/items': async ({ db }) => json(await rows(db.prepare('SELECT id, kind, title, body, url FROM items ORDER BY id LIMIT 300'))),
   '/api/photo-of-day': async ({ db }) => json(await photoOfDay(db)),
   // Every news item stays reachable, newest first.
   '/api/news': async ({ db }, url) => {
@@ -435,7 +468,7 @@ const ADMIN_GET = {
   '/api/admin/state': async (env, url, ctx) => {
     const { db } = env;
     const today = dayOf(ctx.now);
-    const [kv, own, pending, news, photos, guestPhotos, contacts, compare, hourEdits, pages, picture] = await Promise.all([
+    const [kv, own, pending, news, photos, guestPhotos, contacts, compare, hourEdits, pages, picture, items] = await Promise.all([
       getKv(db, 'forecast', 'message', 'status', 'reminders'),
       ownDays(db, today),
       rows(db.prepare('SELECT p.id, p.parent, p.name, p.title, p.body, p.t, q.title AS thread FROM posts p LEFT JOIN posts q ON q.id = p.parent WHERE p.ok = 0 ORDER BY p.t LIMIT 100')),
@@ -447,6 +480,7 @@ const ADMIN_GET = {
       editsOf(db, 'hour', ctx.now - HOUR),
       rows(db.prepare('SELECT id, title, body, t, data IS NOT NULL AS picture FROM pages ORDER BY id LIMIT 50')),
       photoOfDay(db),
+      rows(db.prepare('SELECT id, kind, title, body, url, t FROM items ORDER BY kind, id LIMIT 300')),
     ]);
     const model = modelDays(kv.forecast?.value);
     const days = Array.from({ length: 7 }, (_, i) => {
@@ -458,7 +492,7 @@ const ADMIN_GET = {
       ({ t, day: dayOf(t), own: hourEdits[t] ?? null, model: { temperatureC, icon: skyOf(code), rainChance, rainMm, windKmh, gustKmh } }));
     const message = kv.message?.value;
     const { on, deadline, hoursBefore } = { ...DEFAULTS, ...kv.reminders?.value };
-    return json({ reminders: { on, deadline, hoursBefore, channels: channelsReady(env) }, days, hours, pages, compare, pending, news, photos, photoOfDay: picture?.id ?? null, guestPhotos, contacts, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
+    return json({ reminders: { on, deadline, hoursBefore, channels: channelsReady(env) }, days, hours, pages, items, compare, pending, news, photos, photoOfDay: picture?.id ?? null, guestPhotos, contacts, message: message?.until > ctx.now ? message : null, connected: kv.status?.value.ok ?? false });
   },
 };
 
@@ -531,6 +565,15 @@ Object.assign(POST, {
     await db.prepare('INSERT INTO contacts (name, reply, body, who, t) VALUES (?, ?, ?, ?, ?)').bind(name, reply, message, ctx.who, ctx.now).run();
     return json({ ok: true });
   },
+  // How it feels outside now, from -3 (freezing) to 3 (very hot). One answer an hour for each visitor.
+  '/api/feel': async ({ db }, body, ctx) => {
+    if (!Number.isInteger(body.v) || Math.abs(body.v) > 3) throw new Refused('ההצבעה לא תקינה.');
+    await db.batch([
+      db.prepare("DELETE FROM votes WHERE kind = 'feel' AND (t < ? OR (who = ? AND t > ?))").bind(ctx.now - 48 * HOUR, ctx.who, ctx.now - HOUR),
+      db.prepare("INSERT OR REPLACE INTO votes (kind, k, who, v, t) VALUES ('feel', ?, ?, ?, ?)").bind(String(Math.floor(ctx.now / HOUR)), ctx.who, body.v, ctx.now),
+    ]);
+    return json(await feelNow(db, ctx.now));
+  },
   // One vote a day for each visitor and subject; voting again replaces it.
   '/api/vote': async ({ db }, body, ctx) => {
     const today = dayOf(ctx.now), { kind, k, v } = body;
@@ -545,7 +588,37 @@ Object.assign(POST, {
   },
 });
 
+// Kinds of the manager's content, and whether each needs an address.
+const ITEMS = { live: true, video: true, route: false, faq: false, social: true };
+function link(value, required) {
+  const clean = text(value, 500, 'קישור', required);
+  if (!clean) return '';
+  let url = null;
+  try { url = new URL(clean); } catch { /* refused below */ }
+  if (url?.protocol !== 'https:') throw new Refused('הקישור צריך להתחיל ב-https://');
+  return url.href;
+}
+
 const ADMIN_POST = {
+  '/api/admin/item': async ({ db }, body, ctx) => {
+    if (!Object.hasOwn(ITEMS, body.kind ?? '')) throw new Refused('צריך לבחור סוג.');
+    const values = [body.kind, text(body.title, 200, 'כותרת'), text(body.body, 4000, 'תוכן', body.kind === 'faq'), link(body.url, ITEMS[body.kind]), ctx.now];
+    if (body.id != null) await changed(db.prepare('UPDATE items SET kind = ?, title = ?, body = ?, url = ?, t = ? WHERE id = ? RETURNING id').bind(...values, idOf(body.id)));
+    else {
+      if ((await db.prepare('SELECT COUNT(*) AS n FROM items').first()).n >= 300) throw new Refused('אפשר עד 300 פריטים. כדי להוסיף צריך למחוק פריט ישן.');
+      await db.prepare('INSERT INTO items (kind, title, body, url, t) VALUES (?, ?, ?, ?, ?)').bind(...values).run();
+    }
+    return json({ ok: true });
+  },
+  '/api/admin/item-delete': async ({ db }, body) => {
+    await db.prepare('DELETE FROM items WHERE id = ?').bind(idOf(body.id)).run();
+    return json({ ok: true });
+  },
+  // Pops a news item up again from this moment, also for visitors who closed it, or stops it.
+  '/api/admin/news-pop': async ({ db }, body, ctx) => {
+    await changed(db.prepare('UPDATE news SET pop = ? WHERE id = ? RETURNING id').bind(body.on ? ctx.now : 0, idOf(body.id)));
+    return json({ ok: true });
+  },
   '/api/admin/guest-photo-approve': async ({ db }, body, ctx) => {
     const id = idOf(body.id);
     await db.batch([
@@ -625,7 +698,7 @@ const ADMIN_POST = {
   },
   '/api/admin/news': async ({ db }, body, ctx) => {
     const values = [text(body.title, 120, 'כותרת'), text(body.body, 3000, 'תוכן', false), body.pop ? 1 : 0];
-    if (body.id != null) await changed(db.prepare('UPDATE news SET title = ?, body = ?, pop = ? WHERE id = ? RETURNING id').bind(...values, idOf(body.id)));
+    if (body.id != null) await changed(db.prepare('UPDATE news SET title = ?, body = ?, pop = CASE WHEN ? = 0 THEN 0 ELSE MAX(pop, 1) END WHERE id = ? RETURNING id').bind(...values, idOf(body.id)));
     else await db.prepare('INSERT INTO news (title, body, pop, t) VALUES (?, ?, ?, ?)').bind(...values, ctx.now).run();
     return json({ ok: true });
   },
