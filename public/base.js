@@ -16,7 +16,23 @@ const HOUR = 3_600_000;
 const TZ = 'Asia/Jerusalem';
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage is off */ } } };
 const $ = (id) => document.getElementById(id);
-const fmt = (options) => { const f = new Intl.DateTimeFormat('he-IL', { timeZone: TZ, ...options }); return (t) => f.format(new Date(t)); };
+// The site is written in Hebrew. Visitors who chose English get en.js, which translates every page as it is built. The manager's area is always Hebrew.
+const wantedLang = new URLSearchParams(location.search).get('lang');
+if (wantedLang === 'en' || wantedLang === 'he') store.set('lang', wantedLang);
+const ENGLISH = store.get('lang') === 'en' && !location.pathname.startsWith('/admin');
+if (ENGLISH) {
+  const root = document.documentElement, show = () => { root.style.visibility = ''; };
+  root.lang = 'en';
+  root.dir = 'ltr';
+  // Nothing shows until the words are ready, so the page does not flicker from Hebrew to English.
+  root.style.visibility = 'hidden';
+  const script = document.createElement('script');
+  script.src = '/en.js';
+  script.addEventListener('load', show);
+  script.addEventListener('error', show);
+  document.head.append(script);
+}
+const fmt = (options) => { const f = new Intl.DateTimeFormat(ENGLISH ? 'en-GB' : 'he-IL', { timeZone: TZ, ...options }); return (t) => f.format(new Date(t)); };
 const time = fmt({ hour: '2-digit', minute: '2-digit' });
 const shortDate = fmt({ day: 'numeric', month: 'numeric' });
 const longWeekday = fmt({ weekday: 'long' });
@@ -160,7 +176,14 @@ function clothing(f) {
     document.title = `${document.title} | ${SITE.name}`;
     return;
   }
-  $('header').append(brand, el('p', SITE.slogan, { class: 'motto' }), withIcon('p', 'calendar', `${longWeekday(Date.now())}, ${hebrewDate(Date.now())}`, { class: 'date' }), ...(manager ? [withIcon('a', 'lock', 'חזרה לניהול', { class: 'btn cross', href: '/admin' })] : []), el('nav', null, { 'aria-label': 'ראשי' }, toggle, home, ...more, ...tabs));
+  const language = withIcon('button', 'globe', ENGLISH ? 'עברית' : 'English', { type: 'button', class: 'language', lang: ENGLISH ? 'he' : 'en' });
+  language.addEventListener('click', () => {
+    store.set('lang', ENGLISH ? 'he' : 'en');
+    const url = new URL(location.href);
+    url.searchParams.delete('lang');
+    if (url.href === location.href) location.reload(); else location.replace(url);
+  });
+  $('header').append(brand, el('p', SITE.slogan, { class: 'motto' }), withIcon('p', 'calendar', `${longWeekday(Date.now())}, ${hebrewDate(Date.now())}`, { class: 'date' }), language, ...(manager ? [withIcon('a', 'lock', 'חזרה לניהול', { class: 'btn cross', href: '/admin' })] : []), el('nav', null, { 'aria-label': 'ראשי' }, toggle, home, ...more, ...tabs));
   document.body.append(side, shade);
   document.title = document.title ? `${document.title} | ${SITE.name}` : SITE.name;
   // The way in for the manager is always here, but faint on purpose. The password is the real guard.

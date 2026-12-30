@@ -53,3 +53,8 @@ h2:has(> .ic) { display: flex; align-items: center; gap: .4em; } .post > h2 { ma
 #name[readonly] { background: var(--pale); }
 footer .wrap:has(.social) { flex-wrap: wrap; } footer .social { flex-basis: 100%; margin: 0; }
 .btn:disabled { background: var(--navy); color: var(--card); opacity: .55; }
+/* English, from left to right */
+.language { min-height: 34px; padding: 4px 10px; font-size: 13px; }
+[dir=ltr] :is(th, td) { text-align: left; } [dir=ltr] .facts dd { text-align: right; } [dir=ltr] .bar i { background: linear-gradient(to right, #59b6f2, #fcc21f); }
+[dir=ltr] .ic:has(> [href="#i-prev"], > [href="#i-next"]) { transform: scaleX(-1); }
+@media (max-width: 760px) { header .language .ic { display: none; } }
