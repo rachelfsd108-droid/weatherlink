@@ -21,7 +21,7 @@
 .parts span { display: grid; justify-items: center; padding: 7px; }
 .parts .ic { width: 24px; height: 24px; color: var(--navy); } .parts small .ic { width: 15px; height: 15px; }
 .dayFacts { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 8px 0; font-size: 13px; } .dayFacts span { display: flex; align-items: center; gap: .35em; } .dayFacts .ic { color: var(--navy); }
-.season { text-align: center; padding: 16px; } .season svg { width: min(100%, 168px); } .season b { display: block; } .season p { font-size: 13px; color: var(--muted); } .season text { font: 600 12px Plex, sans-serif; fill: var(--ink); }
+.season { text-align: center; padding: 16px; } .season svg { width: min(100%, 168px); } .season b { display: block; } .season p { font-size: 13px; color: var(--muted); } .season text { font: 600 12px Heebo, sans-serif; fill: var(--ink); }
 #month dd { margin-top: 3px; font-weight: 500; }
 .map { height: min(68vh, 560px); border: 1px solid var(--line); border-radius: var(--round); margin-top: 16px; z-index: 0; direction: ltr; }
 .player { display: flex; align-items: center; gap: 14px; margin-top: 12px; } .player input { flex: 1; padding: 0; accent-color: var(--navy); min-height: 44px; } .player output { font-weight: 600; min-width: 5ch; }

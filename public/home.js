@@ -36,15 +36,8 @@ function rainOutlook(raining, hourly) {
 function fill(id, ic, text) {
   $(id).replaceChildren(...(text ? [icon(ic), text] : []));
 }
-// The sky's two colors at a moment: night, sunrise and sunset, clear day or grey day.
-function skyColors(t, sky, isDay, sun) {
-  const off = (at) => { const d = ((t - at) % (24 * HOUR) + 36 * HOUR) % (24 * HOUR) - 12 * HOUR; return Math.abs(d); };
-  const clear = ['sun', 'part', 'wind'].includes(sky);
-  if (clear && sun && (off(sun.sunrise) < 0.8 * HOUR || off(sun.sunset) < 0.8 * HOUR)) return ['#1f3f7d', '#a85f4d'];
-  if (!isDay) return clear ? ['#091634', '#1a4079'] : ['#111d33', '#34496a'];
-  return clear ? ['#0b4f9e', '#2a7dc4'] : ['#3a516e', '#5d7a97'];
-}
 let hero = null, picked = null;
+const nightly = (sky, isDay) => (isDay ? sky : { sun: 'moon', part: 'npart' }[sky] ?? sky);
 const HERO_HOURS = 25;
 
 function renderHero(data) {
@@ -68,33 +61,10 @@ function renderHero(data) {
   if (picked >= next.length) picked = null;
   showMoment();
 }
+const fact = (ic, name, value, unit, digits = 0) => (value === null || value === undefined ? null : el('div', null, {}, icon(ic), el('p', null, {}, el('b', typeof value === 'string' ? value : `${num(value, digits)}${unit}`), el('span', name))));
+// A rainbow needs rain that has just stopped, and the sun.
+let rainAt = 0;
 // Shows the present, as measured, or the hour that the visitor picked on the line.
-// ---------- Round instruments ----------
-
-const face = (...parts) => { const root = svg('svg', { class: 'face', viewBox: '0 0 100 100', 'aria-hidden': 'true' }); root.append(...parts); return root; };
-const inside = (ic, value, unit) => el('div', null, { class: 'in' }, icon(ic), el('b', value), ...(unit ? [el('small', unit)] : []));
-// A ring that fills up to `value` out of `most`. Without a measurement there is no instrument.
-function dial(ic, name, value, unit, most, digits = 0, least = 0) {
-  if (value === null || value === undefined) return null;
-  const part = Math.min(Math.max((value - least) / (most - least), 0), 1) * 75;
-  const ring = (cls, length) => svg('circle', { class: cls, cx: 50, cy: 50, r: 45, pathLength: 100, 'stroke-dasharray': `${length} 100`, transform: 'rotate(135 50 50)' });
-  return el('div', null, { class: `dial ${ic}` }, face(ring('track', 75), ...(part > 0.5 ? [ring('level', part)] : [])), inside(ic, num(value, digits), unit), el('span', name));
-}
-// The arrow stands where the wind comes from and points the way it blows.
-function compass(from, speed) {
-  const ticks = Array.from({ length: 24 }, (_, i) => svg('path', { class: i % 6 ? 'tick' : 'tick main', d: i % 6 ? 'M50 3v5' : 'M50 3v9', transform: `rotate(${i * 15} 50 50)` }));
-  return el('div', null, { class: 'dial wind' }, face(...ticks, svg('path', { class: 'arrow', d: 'M50 19L41 1h18z', transform: `rotate(${from} 50 50)` })), inside('breeze', num(speed, 0), 'קמ"ש'), el('span', `רוח ${dirName(from)}`));
-}
-// The sun's way over the day, from sunrise on the right to sunset on the left.
-function sunPath({ sunrise, sunset }) {
-  const part = (Date.now() - sunrise) / (sunset - sunrise), up = part >= 0 && part <= 1, turn = Math.min(Math.max(part, 0), 1) * Math.PI;
-  const root = svg('svg', { class: 'arc', viewBox: '0 0 200 92', 'aria-hidden': 'true' }), way = 'M185 84A85 76 0 0 0 15 84';
-  root.append(svg('path', { class: 'track', d: way }), ...(up ? [svg('path', { class: 'level', d: way, pathLength: 100, 'stroke-dasharray': `${part * 100} 100` })] : []), svg('path', { class: 'ground', d: 'M2 84h196' }),
-    svg('circle', { class: up ? 'orb' : 'orb down', cx: 100 + 85 * Math.cos(turn), cy: 84 - 76 * Math.sin(turn), r: up ? 9 : 5 }));
-  const side = (ic, name, t) => el('span', null, {}, icon(ic), el('span', name), el('b', time(t)));
-  return el('div', null, { class: 'sunpath' }, root, el('div', null, { class: 'ends' }, side('sunrise', 'זריחה', sunrise), side('sunset', 'שקיעה', sunset)));
-}
-
 function showMoment() {
   const { current: c, hourly, sun } = hero, h = hourly[picked ?? 0], ahead = picked > 0;
   const isDay = h ? Boolean(h.isDay) : true;
@@ -103,7 +73,7 @@ function showMoment() {
     $('when').textContent = `תחזית ל${when(h.t)}`;
     $('temp').textContent = deg(h.temperatureC);
     $('meta').replaceChildren(...(h.feelsC == null ? [] : [withIcon('span', 'temp', `מרגיש כמו ${deg(h.feelsC)}`)]));
-    stats = [dial('umbrella', 'סיכוי לגשם', h.rainChance, '%', 100), dial('drop', 'כמות גשם', h.rainMm, 'מ"מ', 10, 1), dial('breeze', 'רוח', h.windKmh, 'קמ"ש', 80), dial('gust', 'משבי רוח', h.gustKmh, 'קמ"ש', 100), dial('humid', 'לחות', h.humidityPct, '%', 100)];
+    stats = [fact('umbrella', 'סיכוי לגשם', h.rainChance, '%'), fact('drop', 'כמות גשם', h.rainMm, ' מ"מ', 1), fact('breeze', 'רוח', h.windKmh, ' קמ"ש'), fact('gust', 'משבי רוח', h.gustKmh, ' קמ"ש'), fact('humid', 'לחות', h.humidityPct, '%')];
   } else {
     const raining = c?.rainRateMmH > 0, wind = c?.windKmh ?? 0, feels = c && feelsLike(c);
     // The station knows whether it rains here; the forecast only fills in the clouds.
@@ -113,28 +83,28 @@ function showMoment() {
     $('temp').textContent = c?.temperatureC == null ? '–' : `${num(c.temperatureC)}°`;
     $('meta').replaceChildren(...(c ? [...(feels === null ? [] : [withIcon('span', 'temp', `מרגיש כמו ${deg(feels)}`)]), withIcon('span', 'clock', `נמדד ב-${stamp(c.measuredAt)}`)] : [withIcon('span', 'info', 'עוד אין מדידה מהתחנה')]));
     $('skyWords').textContent = (raining && c.rainRateMmH >= 4 ? 'גשם חזק' : SKIES[sky]) + (wind >= 50 ? ', רוח חזקה' : wind >= 25 ? ', רוח ערה' : '');
-    stats = [dial('drop', 'גשם היום', c?.rainTodayMm, 'מ"מ', 40, 1), c?.windDirDeg == null ? dial('breeze', 'רוח', c?.windKmh, 'קמ"ש', 80) : compass(c.windDirDeg, c.windKmh), dial('gust', 'משבי רוח', c?.windGustKmh, 'קמ"ש', 100), dial('humid', 'לחות', c?.humidityPct, '%', 100),
-      dial('gauge', 'לחץ אוויר', c?.pressureHpa, 'hPa', 1050, 0, 980), dial('uv', 'קרינה', c?.uvIndex, '', 11, 1), sun && sunPath(sun)];
+    stats = [fact('drop', 'גשם היום', c?.rainTodayMm, ' מ"מ', 1), fact('breeze', c?.windDirDeg == null ? 'רוח' : `רוח ${dirName(c.windDirDeg)}`, c?.windKmh, ' קמ"ש'), fact('gust', 'משבי רוח', c?.windGustKmh, ' קמ"ש'), fact('humid', 'לחות', c?.humidityPct, '%'), fact('gauge', 'לחץ אוויר', c?.pressureHpa, ' hPa'),
+      fact('sunrise', 'זריחה ושקיעה', sun && `${time(sun.sunrise)}–${time(sun.sunset)}`)];
   }
   if (ahead) $('skyWords').textContent = SKIES[sky];
-  $('skyIcon').replaceChildren(icon(!isDay && ['sun', 'part'].includes(sky) ? 'moon' : sky));
-  $('drops').hidden = ahead ? !isWet(h) : !(c?.rainRateMmH > 0);
-  const [top, bottom] = skyColors(h?.t ?? Date.now(), sky, isDay, sun);
-  $('sky').style.setProperty('--sky1', top);
-  $('sky').style.setProperty('--sky2', bottom);
+  $('skyIcon').replaceChildren(icon(nightly(sky, isDay)));
+  const wet = ahead ? isWet(h) : c?.rainRateMmH > 0, before = ahead && isWet(hourly[picked - 1]);
+  if (!ahead && wet) rainAt = Date.now();
+  scene.show({ t: ahead ? h.t : Date.now(), sky: (ahead ? h.gustKmh : c?.windGustKmh) >= 60 && ['sun', 'part'].includes(sky) ? 'wind' : sky, sun, rainMm: ahead ? h.rainMm : c?.rainRateMmH, windKmh: ahead ? h.windKmh : c?.windKmh,
+    rainbow: !wet && ['sun', 'part'].includes(sky) && (before || (!ahead && Date.now() - rainAt < 40 * 60_000)) });
   $('stats').replaceChildren(...stats.filter(Boolean));
   $('backNow').hidden = !ahead;
   $('hourPick').value = picked ?? 0;
   $('hourPick').setAttribute('aria-valuetext', ahead ? `${when(h.t)}, ${deg(h.temperatureC)}, ${SKIES[sky]}` : 'עכשיו');
   drawCurve();
 }
-// The next hours as one line, from now on the right. Bars below it are the chance of rain.
+// The next hours as one line, from now on the right.
 let spots = [];
 function drawCurve() {
-  const rows = hero.hourly.slice(0, HERO_HOURS), W = $('curve').clientWidth, H = 142, P = 22;
+  const rows = hero.hourly.slice(0, HERO_HOURS), W = $('curve').clientWidth, H = 148, P = W < 520 ? 20 : 30;
   if (rows.length < 3 || !W) return;
   const temps = rows.map((h) => h.temperatureC), lo = Math.min(...temps), hi = Math.max(...temps);
-  const y = (v) => 40 + (1 - (v - lo) / Math.max(hi - lo, 1)) * 46;
+  const y = (v) => 34 + (1 - (v - lo) / Math.max(hi - lo, 1)) * 34;
   spots = rows.map((h, i) => W - P - (i * (W - 2 * P)) / (rows.length - 1));
   const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, 'aria-hidden': 'true' });
   const line = rows.map((h, i) => {
@@ -143,13 +113,17 @@ function drawCurve() {
     const bend = (k) => (y(temps[Math.min(k + 1, temps.length - 1)]) - y(temps[Math.max(k - 1, 0)])) / 6, third = (spots[i] - spots[i - 1]) / 3;
     return `C${spots[i - 1] + third} ${y(temps[i - 1]) + bend(i - 1)} ${spots[i] - third} ${y(temps[i]) - bend(i)} ${spots[i]} ${y(temps[i])}`;
   }).join('');
-  const step = (W - 2 * P) / (rows.length - 1), every = W < 520 ? 4 : 2;
-  rows.forEach((h, i) => { if (h.rainChance >= 10) root.append(svg('rect', { class: 'chance', x: spots[i] - step * 0.32, width: step * 0.64, y: 120 - h.rainChance * 0.3, height: h.rainChance * 0.3, rx: 2 })); });
-  root.append(svg('path', { class: 'under', d: `${line}L${spots.at(-1)} 120L${spots[0]} 120z` }), svg('path', { class: 'line', d: line }));
-  rows.forEach((h, i) => { if (i % every === 0) root.append(svg('text', { x: spots[i], y: 138 }, i ? time(h.t) : 'עכשיו')); });
-  const at = picked ?? 0;
-  for (const i of new Set([temps.indexOf(hi), temps.indexOf(lo)])) if (Math.abs(i - at) > 1) root.append(svg('text', { class: 'peak', x: spots[i], y: y(temps[i]) - 10 }, deg(temps[i])));
-  root.append(svg('path', { class: 'hair', d: `M${spots[at]} 26V120` }), svg('circle', { class: 'dot', cx: spots[at], cy: y(temps[at]), r: 7 }), svg('text', { class: 'peak', x: spots[at], y: 22 }, deg(temps[at])));
+  const every = W < 520 ? 4 : W < 900 ? 3 : 2, at = picked ?? 0;
+  root.append(svg('path', { class: 'line', d: line }), svg('path', { class: 'hair', d: `M${spots[at]} ${y(temps[at])}V80` }));
+  rows.forEach((h, i) => {
+    if (i % every) return;
+    const x = spots[i];
+    if (Math.abs(i - at) >= every || i === at) root.append(svg('text', { class: 'peak', x, y: y(temps[i]) - 11 }, deg(temps[i])));
+    root.append(svg('use', { href: `#i-${nightly(skyOf(h.code), h.isDay)}`, x: x - 13, y: 80, width: 26, height: 26 }), svg('text', { x, y: 122 }, i ? time(h.t) : 'עכשיו'));
+    if (h.rainChance >= 20) root.append(svg('text', { class: 'chance', x, y: 139 }, `${h.rainChance}%`));
+  });
+  if (at % every) root.append(svg('text', { class: 'peak', x: spots[at], y: y(temps[at]) - 11 }, deg(temps[at])));
+  root.append(svg('circle', { class: 'dot', cx: spots[at], cy: y(temps[at]), r: 6 }));
   $('curve').replaceChildren(root);
 }
 function pick(i) { if (i === (picked ?? 0)) return; picked = i || null; showMoment(); }
@@ -189,8 +163,8 @@ function renderHourly(hourly) {
   const rows = hourly.slice(0, 24);
   $('hourlySection').hidden = !rows.length;
   $('hourly').replaceChildren(...rows.map((h, i) => {
-    const sky = skyOf(h.code), night = !h.isDay && ['sun', 'part'].includes(sky);
-    return el('li', null, isWet(h) ? { class: 'wet' } : {}, el('small', i ? time(h.t) : 'עכשיו'), icon(night ? 'moon' : sky, SKIES[sky]), el('b', deg(h.temperatureC)), withIcon('small', 'umbrella', `${h.rainChance ?? 0}%`), ...(h.windKmh == null ? [] : [withIcon('small', 'breeze', num(h.windKmh, 0))]));
+    const sky = skyOf(h.code);
+    return el('li', null, isWet(h) ? { class: 'wet' } : {}, el('small', i ? time(h.t) : 'עכשיו'), icon(nightly(sky, h.isDay), SKIES[sky]), el('b', deg(h.temperatureC)), withIcon('small', 'umbrella', `${h.rainChance ?? 0}%`), ...(h.windKmh == null ? [] : [withIcon('small', 'breeze', num(h.windKmh, 0))]));
   }));
 }
 

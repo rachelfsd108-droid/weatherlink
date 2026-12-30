@@ -152,6 +152,13 @@ function clothing(f) {
   // The manager's area looks different from the site, and each one has a clear way to the other.
   const managing = here === '/admin';
   document.documentElement.classList.toggle('managing', managing);
+  // On the home page the top bar lies on the sky, and becomes solid once the page moves.
+  if (here === '/' || here === '/index') {
+    document.documentElement.classList.add('home');
+    const scrolled = () => document.documentElement.classList.toggle('scrolled', scrollY > 40);
+    addEventListener('scroll', scrolled, { passive: true });
+    scrolled();
+  }
   let manager = false;
   try { manager = localStorage.getItem('manager') === '1'; } catch { /* storage is off */ }
   if (managing) {

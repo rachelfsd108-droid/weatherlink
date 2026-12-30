@@ -5,38 +5,36 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title></title>
 <meta name="description" content="מזג האוויר בביתר עילית: מדידות חיות מהתחנה, תחזית, ארכיון, תמונות ופורום">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#0b1830">
 <link rel="icon" href="/img/logo.svg">
 <link rel="apple-touch-icon" href="/img/icon-mask.png">
 <link rel="manifest" href="/app.webmanifest">
-<link rel="preload" href="/fonts/plex-hebrew-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/heebo-hebrew.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/features.css">
 </head>
 <body>
 <div class="head"><div class="wrap"><header id="header"></header></div></div>
-<div class="alert" id="alert" role="status" hidden><div class="wrap" data-ic="info"><span id="alertText"></span></div></div>
-<div class="wrap top">
-<div class="ticker" id="ticker" hidden><b data-ic="news">חדשות</b><span id="tick"></span></div>
 <div class="sky" id="sky">
-  <div class="drops" id="drops" hidden></div>
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div class="alert" id="alert" role="status" hidden><span data-ic="info"><span id="alertText"></span></span></div>
   <div class="now">
     <div>
       <p class="when"><span id="when">עכשיו בביתר עילית</span><button type="button" id="backNow" data-ic="undo" hidden>חזרה לעכשיו</button></p>
-      <div class="reading"><span id="skyIcon"></span><b class="temp" id="temp">–</b><p><b id="skyWords"></b><span id="meta">טוען נתונים…</span></p></div>
+      <b class="temp" id="temp">–</b>
+      <p class="reading"><span id="skyIcon"></span><b id="skyWords"></b></p><p id="meta">טוען נתונים…</p>
       <a class="station" id="stationLink" rel="noopener" data-ic="station">הנתונים ע"פ התחנה בביתר עילית</a>
     </div>
-    <div class="note"><h1 id="headline">מזג האוויר בביתר עילית</h1><p class="say" id="say"></p><p class="by" id="by"></p><div class="wear" id="wear" hidden></div></div>
+    <div class="note"><h1 id="headline">מזג האוויר בביתר עילית</h1><p class="say" id="say"></p><p class="by" id="by"></p><div class="wear" id="wear" hidden></div><div class="ticker" id="ticker" hidden><b data-ic="news">חדשות</b><span id="tick"></span></div></div>
   </div>
-  <div class="dials" id="stats"></div>
-  <div class="ribbon" id="ribbon" hidden><p data-ic="clock">24 השעות הקרובות. גוררים על הקו כדי לראות כל שעה.</p><div id="curve"></div><input type="range" id="hourPick" min="0" value="0" aria-label="שעה בתחזית"></div>
-</div>
-<p class="slogan"><b>לא צריך לנחש מה קורה בחוץ</b> – ביתר WEATHER מביאה את השמיים אליכם, עם נתוני אמת מכל רגע ומכל שינוי במזג האוויר</p>
+  <div class="facts-row" id="stats"></div>
+  <div class="ribbon" id="ribbon" hidden><div id="curve"></div><input type="range" id="hourPick" min="0" value="0" aria-label="שעה בתחזית" title="גוררים על הקו כדי לראות כל שעה"></div>
 </div>
 <script src="/icons.js"></script>
 <script src="/icons-more.js"></script>
 <script src="/base.js"></script>
 <main class="wrap board">
+<p class="slogan"><b>לא צריך לנחש מה קורה בחוץ</b> – ביתר WEATHER מביאה את השמיים אליכם, עם נתוני אמת מכל רגע ומכל שינוי במזג האוויר</p>
 <div id="firstSlot" hidden></div>
 <section id="optionsSection"><h2 data-ic="menu">מה תרצו לראות?</h2><div class="options" id="options"></div></section>
 <section id="mattersSection" hidden><h2 data-ic="now">מה חשוב עכשיו</h2><ul class="matters card" id="matters"></ul></section>
@@ -73,6 +71,7 @@
 </section>
 <section id="arrangeSection"><h2 data-ic="layout">סידור הדף</h2><p class="lead">מה יופיע ראשון בכל כניסה מהמכשיר הזה.</p><div class="ranges" id="arrange" role="group" aria-label="מה ראשון"></div></section>
 </main>
+<script src="/scene.js"></script>
 <script src="/extra.js"></script>
 <script src="/home.js"></script>
 </body>
