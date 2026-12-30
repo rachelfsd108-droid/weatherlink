@@ -140,7 +140,17 @@ function clothing(f) {
   const more = [['/#hourlySection', 'שעתי', 'clock'], ['/#daysSection', 'יומי', 'calendar'], ['/radar', 'מכ"ם', 'radar'], ['/rain', 'גשם', 'rain'], ['/news', 'חדשות', 'news'], ['/climate', 'שיאים', 'trophy']].map(link);
   for (const a of more) a.classList.add('wide');
   const [home, ...tabs] = [['/', 'עכשיו', 'now'], ['/archive', 'ארכיון', 'calendar'], ['/photos', 'תמונות', 'camera'], ['/forum', 'פורום', 'chat']].map(link);
-  $('header').append(brand, el('p', SITE.slogan, { class: 'motto' }), withIcon('p', 'calendar', `${longWeekday(Date.now())}, ${hebrewDate(Date.now())}`, { class: 'date' }), el('nav', null, { 'aria-label': 'ראשי' }, toggle, home, ...more, ...tabs));
+  // The manager's area looks different from the site, and each one has a clear way to the other.
+  const managing = here === '/admin';
+  document.documentElement.classList.toggle('managing', managing);
+  let manager = false;
+  try { manager = localStorage.getItem('manager') === '1'; } catch { /* storage is off */ }
+  if (managing) {
+    $('header').append(brand, withIcon('strong', 'lock', 'אזור הניהול', { class: 'zone' }), withIcon('a', 'home', 'חזרה לאתר', { class: 'btn cross', href: '/' }));
+    document.title = `${document.title} | ${SITE.name}`;
+    return;
+  }
+  $('header').append(brand, el('p', SITE.slogan, { class: 'motto' }), withIcon('p', 'calendar', `${longWeekday(Date.now())}, ${hebrewDate(Date.now())}`, { class: 'date' }), ...(manager ? [withIcon('a', 'lock', 'חזרה לניהול', { class: 'btn cross', href: '/admin' })] : []), el('nav', null, { 'aria-label': 'ראשי' }, toggle, home, ...more, ...tabs));
   document.body.append(side, shade);
   document.title = document.title ? `${document.title} | ${SITE.name}` : SITE.name;
   // The way in for the manager is always here, but faint on purpose. The password is the real guard.

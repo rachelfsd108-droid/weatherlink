@@ -175,6 +175,7 @@ async function load() {
   const s = state = await api('/api/admin/state');
   $('login').hidden = true;
   $('panel').hidden = false;
+  try { localStorage.setItem('manager', '1'); } catch { /* storage is off */ }
   renderCompare(s.compare);
   // Keep a value that is being typed.
   if (!dayTable.dirty()) dayTable.render();
@@ -232,6 +233,11 @@ const screens = [...$('panel').querySelectorAll(':scope > section')];
 screens.forEach((node, i) => {
   node.dataset.screen ??= `more${i}`;
 });
+// Where each thing written here shows on the site.
+const PLACES = { forecast: ['/#daysSection', 'דף הבית, "הימים הקרובים"'], hours: ['/#hourlySection', 'דף הבית, "השעות הקרובות"'], message: ['/', 'ראש דף הבית'], news: ['/news', 'דף החדשות ודף הבית'], photos: ['/photos', 'דף התמונות'], pages: ['/', 'התפריט, "דפים נוספים"'],
+  pending: ['/forum', 'הפורום, אחרי אישור'], guests: ['/photos', 'דף התמונות, אחרי אישור'], contacts: [null, 'רק כאן'], forum: ['/forum', 'הפורום'], compare: [null, 'רק כאן'], reminders: [null, 'רק כאן'] };
+const place = (key, before = '') => { const [href, name] = PLACES[key] ?? []; return !name ? null : href ? withIcon('a', 'eye', before + name, { href, class: 'see' }) : withIcon('span', 'lock', name, { class: 'see' }); };
+for (const n of screens) if (PLACES[n.dataset.screen]?.[0]) n.querySelector('h2').after(place(n.dataset.screen, 'מופיע באתר: '));
 const labelOf = (node) => [...node.querySelector('h2').childNodes].find((n) => n.nodeType === 3 && n.data.trim()).data.trim();
 function renderHome(s) {
   const waiting = { pending: s.pending.length, guests: s.guestPhotos.length, contacts: s.contacts.length };
@@ -253,9 +259,9 @@ function renderHome(s) {
   }));
   $('today').hidden = s.connected;
   $('today').replaceChildren(withIcon('span', 'station', 'אין כרגע קשר עם התחנה. האתר מנסה שוב לבד כל כמה דקות.'));
-  fill('tiles', [['menu', 'אזור'], ['info', 'מה המצב']], groups.flatMap(([title, ic, list]) => [
-    el('tr', null, { class: 'group' }, withIcon('th', ic, title, { colspan: 2, scope: 'colgroup' })),
-    ...list.map((n) => { const row = cells(to(n), state[n.dataset.screen] ?? ''); if (waiting[n.dataset.screen]) row.className = 'waiting'; return row; })]), '');
+  fill('tiles', [['menu', 'אזור'], ['info', 'מה המצב'], ['eye', 'איפה זה באתר']], groups.flatMap(([title, ic, list]) => [
+    el('tr', null, { class: 'group' }, withIcon('th', ic, title, { colspan: 3, scope: 'colgroup' })),
+    ...list.map((n) => { const row = cells(to(n), state[n.dataset.screen] ?? '', place(n.dataset.screen)); if (waiting[n.dataset.screen]) row.className = 'waiting'; return row; })]), '');
 }
 // The address after # says which screen is open, so the phone's back button works.
 function route() {
@@ -281,7 +287,9 @@ $('login').addEventListener('submit', async (e) => {
     await load();
   } catch (err) { say(err.message); }
 });
-$('logout').addEventListener('click', async () => { await api('/api/logout', {}).catch(() => {}); location.reload(); });
+$('logout').addEventListener('click', async () => {
+  try { localStorage.removeItem('manager'); } catch { /* storage is off */ }
+  await api('/api/logout', {}).catch(() => {}); location.reload(); });
 
 $('reminders').addEventListener('input', () => { $('reminders').dataset.dirty = '1'; });
 $('reminders').addEventListener('submit', async (e) => {
