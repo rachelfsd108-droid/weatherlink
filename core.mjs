@@ -35,6 +35,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY, parent INTEGER, name TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, ok INTEGER NOT NULL, who TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS posts_list ON posts (ok, parent, t)',
   'CREATE INDEX IF NOT EXISTS posts_who ON posts (who, t)',
+  // Visitors cannot send photos any more. Those that were already sent still wait here for the manager.
   'CREATE TABLE IF NOT EXISTS guest_photos (id INTEGER PRIMARY KEY, name TEXT NOT NULL, caption TEXT NOT NULL, data TEXT NOT NULL, who TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, reply TEXT NOT NULL, body TEXT NOT NULL, who TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS votes (kind TEXT NOT NULL, k TEXT NOT NULL, who TEXT NOT NULL, v INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (kind, k, who))',
@@ -654,13 +655,6 @@ async function limit(db, table, ctx, mine, waiting) {
 }
 const SEASONS = ['winter', 'spring', 'summer', 'autumn'];
 Object.assign(POST, {
-  '/api/photo': async ({ db }, body, ctx) => {
-    if (body.website) return json({ ok: true });
-    const name = text(body.name, 30, 'שם'), caption = text(body.caption, 80, 'כיתוב'), data = jpeg(body.data);
-    await limit(db, 'guest_photos', ctx, 3, 50);
-    await db.prepare('INSERT INTO guest_photos (name, caption, data, who, t) VALUES (?, ?, ?, ?, ?)').bind(name, caption, data, ctx.who, ctx.now).run();
-    return json({ ok: true });
-  },
   '/api/contact': async ({ db }, body, ctx) => {
     if (body.website) return json({ ok: true });
     const name = text(body.name, 30, 'שם'), reply = text(body.reply, 80, 'דרך לחזור אליך', false), message = text(body.body, 2000, 'הודעה');

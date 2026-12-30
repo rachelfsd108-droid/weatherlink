@@ -289,11 +289,12 @@ test('votes: one per visitor and day, and only for days that are still ahead', a
   assert.deepEqual((await call('/api/votes')).data.season, { summer: 1 });
 });
 
-test('visitor photos and messages wait for the manager', async () => {
-  const { call, login } = site();
+test('only the manager uploads photos; older visitor photos and messages still wait', async () => {
+  const { env, call, login } = site();
   const data = Buffer.from([0xff, 0xd8, 0xff, 1]).toString('base64');
-  assert.equal((await call('/api/photo', { body: { name: 'דן', caption: 'ענן', data: 'PHN2Zz4=' } })).status, 400);
-  assert.equal((await call('/api/photo', { body: { name: 'דן', caption: 'ענן', data } })).status, 200);
+  assert.equal((await call('/api/photo', { body: { name: 'דן', caption: 'ענן', data } })).status, 404);
+  assert.equal((await call('/api/admin/photo', { body: { caption: 'ענן', data } })).status, 401);
+  await env.db.prepare("INSERT INTO guest_photos (name, caption, data, who, t) VALUES ('דן', 'ענן', ?, 'x', 1)").bind(data).run();
   assert.equal((await call('/api/photos')).data.length, 0);
   assert.equal((await call('/api/admin/guest-photo?id=1')).status, 401);
   const cookie = await login();

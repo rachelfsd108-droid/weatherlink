@@ -262,7 +262,7 @@ function renderHome(s) {
   };
   for (const [key, n] of Object.entries(waiting)) state[key] = n ? `מחכות: ${n}` : 'אין מה לאשר';
   if (!waiting.contacts) state.contacts = 'אין פניות';
-  const groups = GROUPS.map(([group, title, ic]) => [title, ic, screens.filter((n) => (n.dataset.group ?? '') === group)]);
+  const groups = GROUPS.map(([group, title, ic]) => [title, ic, screens.filter((n) => (n.dataset.group ?? '') === group && (n.dataset.screen !== 'guests' || waiting.guests))]);
   const to = (n, name = labelOf(n)) => withIcon('a', n.querySelector('h2').dataset.ic, name, { href: `#${n.dataset.screen}` });
   $('tabs').replaceChildren(withIcon('a', 'lock', 'סיכום', { href: '#' }), ...groups.flatMap(([, , list]) => list).map((n) => {
     const a = to(n, n.dataset.short ?? labelOf(n)), count = waiting[n.dataset.screen];
