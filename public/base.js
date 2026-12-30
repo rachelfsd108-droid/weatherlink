@@ -2,7 +2,7 @@
 const SITE = { name: 'ביתר WEATHER', slogan: 'לא צריך לנחש מה קורה בחוץ', about: 'ביתר WEATHER מביאה את השמיים אליכם, עם נתוני אמת מכל רגע ומכל שינוי במזג האוויר' };
 // The public page of the station that measures the current weather.
 const STATION_URL = 'https://www.weatherlink.com/';
-// The side menu, in groups of [address, name, icon]. The home page is always first, so it is not listed.
+// The menu of all options, in groups of [address, name, icon]. The home page is always first, so it is not listed.
 const MENU = [
   ['תחזית', [['/#adviceSection', 'מה מתאים היום', 'bulb'], ['/#hourlySection', 'שעתי', 'clock'], ['/#daysSection', 'יומי', 'calendar'], ['/cities', 'הארץ והעולם', 'globe'], ['/votes', 'תחזיות אהובות', 'heart']]],
   ['מה קורה עכשיו', [['/#measuredSection', 'עכשיו בפירוט', 'station'], ['/radar', 'מכ"ם גשם', 'radar'], ['/radar#sat', 'לוויין', 'satellite'], ['/rain', 'גשם', 'rain'], ['/news', 'חדשות', 'news'], ['/#chartsSection', 'גרפים', 'chart']]],
@@ -111,38 +111,11 @@ function clothing(f) {
 (function shell() {
   const here = location.pathname.replace(/\.html$/, '');
   const link = ([href, name, ic]) => withIcon('a', ic, name, here === href ? { href, 'aria-current': 'page' } : { href });
-  // The logo stands by itself at the top of every page; the side menu holds only links.
+  // The logo stands by itself at the top of every page; the bar at the bottom holds only links.
   const brand = el('a', null, { class: 'brand', href: '/' }, icon('logo'), el('b', SITE.name));
-  const fold = el('button', null, { type: 'button', class: 'fold' }, icon('next'), el('span', 'צמצום התפריט'));
-  // Always there on a computer, wide or folded to icons only. On a phone it is a drawer behind a button.
-  const side = el('aside', null, { class: 'sidebar', id: 'sidebar' }, fold,
+  // All the options, behind the menu button: a panel above the bottom bar on a computer, a drawer on a phone.
+  const side = el('aside', null, { class: 'sidebar', id: 'sidebar' },
     el('nav', null, { 'aria-label': 'כל האפשרויות' }, link(['/', 'עכשיו', 'now']), ...MENU.map(([title, links], i) => el('section', null, {}, withIcon('b', ['trend', 'station', 'calendar', 'chat'][i] ?? 'layout', title), ...links.map(link)))));
-  const root = document.documentElement, tip = el('div', null, { class: 'tip', hidden: '', 'aria-hidden': 'true' });
-  const setFold = (on) => {
-    root.classList.toggle('folded', on);
-    fold.setAttribute('aria-expanded', !on);
-    fold.lastChild.textContent = on ? 'פתיחת התפריט' : 'צמצום התפריט';
-    tip.hidden = true;
-  };
-  try { setFold(localStorage.getItem('menu') === 'folded'); } catch { setFold(false); }
-  fold.addEventListener('click', () => {
-    const on = !root.classList.contains('folded');
-    setFold(on);
-    try { localStorage.setItem('menu', on ? 'folded' : 'open'); } catch { /* storage is off */ }
-  });
-  // Folded, each icon tells its name on hover and on keyboard focus.
-  const name = (e) => {
-    const item = e.target.closest?.('a, .fold');
-    tip.hidden = !item || !root.classList.contains('folded') || matchMedia('(max-width: 1099px)').matches;
-    if (tip.hidden) return;
-    const box = item.getBoundingClientRect();
-    tip.textContent = item.textContent;
-    tip.style.top = `${box.top + box.height / 2}px`;
-    tip.style.right = `${innerWidth - box.left + 10}px`;
-  };
-  side.addEventListener('pointerover', name);
-  side.addEventListener('focusin', name);
-  for (const type of ['pointerleave', 'focusout', 'scroll']) side.addEventListener(type, () => { tip.hidden = true; });
   // Pages that the manager wrote join the menu by themselves.
   api('/api/pages').then((pages) => {
     if (!pages.length) return;
@@ -159,13 +132,16 @@ function clothing(f) {
     toggle.setAttribute('aria-expanded', on);
     if (on) side.querySelector('nav a').focus();
   };
-  toggle.addEventListener('click', () => open(true));
+  toggle.addEventListener('click', () => open(!document.body.classList.contains('menu-open')));
   shade.addEventListener('click', () => open(false));
   side.addEventListener('click', (e) => { if (e.target.closest('a')) open(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('menu-open')) { open(false); toggle.focus(); } });
-  const tabs = [['/', 'עכשיו', 'now'], ['/archive', 'ארכיון', 'calendar'], ['/photos', 'תמונות', 'camera'], ['/forum', 'פורום', 'chat']];
-  $('header').append(brand, el('p', SITE.slogan, { class: 'motto' }), withIcon('p', 'calendar', `${longWeekday(Date.now())}, ${hebrewDate(Date.now())}`, { class: 'date' }), el('nav', null, { 'aria-label': 'ראשי' }, toggle, ...tabs.map(link)));
-  document.body.append(side, shade, tip);
+  // The bar has room for more links on a wide screen.
+  const more = [['/#hourlySection', 'שעתי', 'clock'], ['/#daysSection', 'יומי', 'calendar'], ['/radar', 'מכ"ם', 'radar'], ['/rain', 'גשם', 'rain'], ['/news', 'חדשות', 'news'], ['/climate', 'שיאים', 'trophy']].map(link);
+  for (const a of more) a.classList.add('wide');
+  const [home, ...tabs] = [['/', 'עכשיו', 'now'], ['/archive', 'ארכיון', 'calendar'], ['/photos', 'תמונות', 'camera'], ['/forum', 'פורום', 'chat']].map(link);
+  $('header').append(brand, el('p', SITE.slogan, { class: 'motto' }), withIcon('p', 'calendar', `${longWeekday(Date.now())}, ${hebrewDate(Date.now())}`, { class: 'date' }), el('nav', null, { 'aria-label': 'ראשי' }, toggle, home, ...more, ...tabs));
+  document.body.append(side, shade);
   document.title = document.title ? `${document.title} | ${SITE.name}` : SITE.name;
   // The way in for the manager is always here, but faint on purpose. The password is the real guard.
   addEventListener('DOMContentLoaded', () => {

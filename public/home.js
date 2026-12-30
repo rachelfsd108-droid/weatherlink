@@ -46,7 +46,6 @@ function skyColors(t, sky, isDay, sun) {
 }
 let hero = null, picked = null;
 const HERO_HOURS = 25;
-const speed = (v) => (v == null ? null : `${num(v, 0)} קמ"ש`), share = (v) => (v == null ? null : `${num(v, 0)}%`);
 
 function renderHero(data) {
   hero = data;
@@ -70,6 +69,32 @@ function renderHero(data) {
   showMoment();
 }
 // Shows the present, as measured, or the hour that the visitor picked on the line.
+// ---------- Round instruments ----------
+
+const face = (...parts) => { const root = svg('svg', { class: 'face', viewBox: '0 0 100 100', 'aria-hidden': 'true' }); root.append(...parts); return root; };
+const inside = (ic, value, unit) => el('div', null, { class: 'in' }, icon(ic), el('b', value), ...(unit ? [el('small', unit)] : []));
+// A ring that fills up to `value` out of `most`. Without a measurement there is no instrument.
+function dial(ic, name, value, unit, most, digits = 0, least = 0) {
+  if (value === null || value === undefined) return null;
+  const part = Math.min(Math.max((value - least) / (most - least), 0), 1) * 75;
+  const ring = (cls, length) => svg('circle', { class: cls, cx: 50, cy: 50, r: 45, pathLength: 100, 'stroke-dasharray': `${length} 100`, transform: 'rotate(135 50 50)' });
+  return el('div', null, { class: `dial ${ic}` }, face(ring('track', 75), ...(part > 0.5 ? [ring('level', part)] : [])), inside(ic, num(value, digits), unit), el('span', name));
+}
+// The arrow stands where the wind comes from and points the way it blows.
+function compass(from, speed) {
+  const ticks = Array.from({ length: 24 }, (_, i) => svg('path', { class: i % 6 ? 'tick' : 'tick main', d: i % 6 ? 'M50 3v5' : 'M50 3v9', transform: `rotate(${i * 15} 50 50)` }));
+  return el('div', null, { class: 'dial wind' }, face(...ticks, svg('path', { class: 'arrow', d: 'M50 19L41 1h18z', transform: `rotate(${from} 50 50)` })), inside('breeze', num(speed, 0), 'קמ"ש'), el('span', `רוח ${dirName(from)}`));
+}
+// The sun's way over the day, from sunrise on the right to sunset on the left.
+function sunPath({ sunrise, sunset }) {
+  const part = (Date.now() - sunrise) / (sunset - sunrise), up = part >= 0 && part <= 1, turn = Math.min(Math.max(part, 0), 1) * Math.PI;
+  const root = svg('svg', { class: 'arc', viewBox: '0 0 200 92', 'aria-hidden': 'true' }), way = 'M185 84A85 76 0 0 0 15 84';
+  root.append(svg('path', { class: 'track', d: way }), ...(up ? [svg('path', { class: 'level', d: way, pathLength: 100, 'stroke-dasharray': `${part * 100} 100` })] : []), svg('path', { class: 'ground', d: 'M2 84h196' }),
+    svg('circle', { class: up ? 'orb' : 'orb down', cx: 100 + 85 * Math.cos(turn), cy: 84 - 76 * Math.sin(turn), r: up ? 9 : 5 }));
+  const side = (ic, name, t) => el('span', null, {}, icon(ic), el('span', name), el('b', time(t)));
+  return el('div', null, { class: 'sunpath' }, root, el('div', null, { class: 'ends' }, side('sunrise', 'זריחה', sunrise), side('sunset', 'שקיעה', sunset)));
+}
+
 function showMoment() {
   const { current: c, hourly, sun } = hero, h = hourly[picked ?? 0], ahead = picked > 0;
   const isDay = h ? Boolean(h.isDay) : true;
@@ -78,7 +103,7 @@ function showMoment() {
     $('when').textContent = `תחזית ל${when(h.t)}`;
     $('temp').textContent = deg(h.temperatureC);
     $('meta').replaceChildren(...(h.feelsC == null ? [] : [withIcon('span', 'temp', `מרגיש כמו ${deg(h.feelsC)}`)]));
-    stats = [['umbrella', 'סיכוי לגשם', share(h.rainChance)], ['drop', 'כמות גשם', h.rainMm == null ? null : `${num(h.rainMm)} מ"מ`], ['breeze', 'רוח', speed(h.windKmh)], ['gust', 'משבי רוח', speed(h.gustKmh)], ['humid', 'לחות', share(h.humidityPct)]];
+    stats = [dial('umbrella', 'סיכוי לגשם', h.rainChance, '%', 100), dial('drop', 'כמות גשם', h.rainMm, 'מ"מ', 10, 1), dial('breeze', 'רוח', h.windKmh, 'קמ"ש', 80), dial('gust', 'משבי רוח', h.gustKmh, 'קמ"ש', 100), dial('humid', 'לחות', h.humidityPct, '%', 100)];
   } else {
     const raining = c?.rainRateMmH > 0, wind = c?.windKmh ?? 0, feels = c && feelsLike(c);
     // The station knows whether it rains here; the forecast only fills in the clouds.
@@ -88,8 +113,8 @@ function showMoment() {
     $('temp').textContent = c?.temperatureC == null ? '–' : `${num(c.temperatureC)}°`;
     $('meta').replaceChildren(...(c ? [...(feels === null ? [] : [withIcon('span', 'temp', `מרגיש כמו ${deg(feels)}`)]), withIcon('span', 'clock', `נמדד ב-${stamp(c.measuredAt)}`)] : [withIcon('span', 'info', 'עוד אין מדידה מהתחנה')]));
     $('skyWords').textContent = (raining && c.rainRateMmH >= 4 ? 'גשם חזק' : SKIES[sky]) + (wind >= 50 ? ', רוח חזקה' : wind >= 25 ? ', רוח ערה' : '');
-    stats = [['drop', 'גשם היום', c?.rainTodayMm == null ? null : `${num(c.rainTodayMm)} מ"מ`], ['breeze', c?.windDirDeg == null ? 'רוח' : `רוח ${dirName(c.windDirDeg)}`, speed(c?.windKmh)], ['gust', 'משבי רוח', speed(c?.windGustKmh)], ['humid', 'לחות', share(c?.humidityPct)], ['gauge', 'לחץ אוויר', c?.pressureHpa == null ? null : num(c.pressureHpa)],
-      ['uv', 'קרינה', c?.uvIndex == null ? null : num(c.uvIndex)], ['sunrise', 'זריחה', sun && time(sun.sunrise)], ['sunset', 'שקיעה', sun && time(sun.sunset)]];
+    stats = [dial('drop', 'גשם היום', c?.rainTodayMm, 'מ"מ', 40, 1), c?.windDirDeg == null ? dial('breeze', 'רוח', c?.windKmh, 'קמ"ש', 80) : compass(c.windDirDeg, c.windKmh), dial('gust', 'משבי רוח', c?.windGustKmh, 'קמ"ש', 100), dial('humid', 'לחות', c?.humidityPct, '%', 100),
+      dial('gauge', 'לחץ אוויר', c?.pressureHpa, 'hPa', 1050, 0, 980), dial('uv', 'קרינה', c?.uvIndex, '', 11, 1), sun && sunPath(sun)];
   }
   if (ahead) $('skyWords').textContent = SKIES[sky];
   $('skyIcon').replaceChildren(icon(!isDay && ['sun', 'part'].includes(sky) ? 'moon' : sky));
@@ -97,7 +122,7 @@ function showMoment() {
   const [top, bottom] = skyColors(h?.t ?? Date.now(), sky, isDay, sun);
   $('sky').style.setProperty('--sky1', top);
   $('sky').style.setProperty('--sky2', bottom);
-  $('stats').replaceChildren(...stats.map(([ic, name, v]) => el('div', null, {}, icon(ic), el('span', name), el('b', v ?? '–'))));
+  $('stats').replaceChildren(...stats.filter(Boolean));
   $('backNow').hidden = !ahead;
   $('hourPick').value = picked ?? 0;
   $('hourPick').setAttribute('aria-valuetext', ahead ? `${when(h.t)}, ${deg(h.temperatureC)}, ${SKIES[sky]}` : 'עכשיו');

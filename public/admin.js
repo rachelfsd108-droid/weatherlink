@@ -20,6 +20,14 @@ async function act(path, body, done) {
     return false;
   }
 }
+// A table: the names of the columns with their icons, then the rows. With no rows, one line says so.
+function fill(table, columns, rows, empty) {
+  $(table).replaceChildren(el('thead', null, {}, el('tr', null, {}, ...columns.map(([ic, name]) => withIcon('th', ic, name, { scope: 'col' })))),
+    el('tbody', null, {}, ...(rows.length ? rows : [el('tr', null, {}, el('td', null, { colspan: columns.length }, withIcon('span', 'ok', empty, { class: 'empty' })))])));
+}
+const cells = (...list) => el('tr', null, {}, ...list.map((c) => (c instanceof Element && c.matches('td, th') ? c : el('td', null, {}, c ?? ''))));
+const words = (title, body) => el('td', null, { class: 'words' }, el('b', title), ...(body ? [el('p', body)] : []));
+const actions = (...list) => el('div', null, { class: 'acts' }, ...list);
 const button = (ic, label, run) => { const b = withIcon('button', ic, label, { type: 'button' }); b.addEventListener('click', run); return b; };
 // Deleting takes a second click, because it cannot be undone.
 function deleteButton(run) {
@@ -43,72 +51,80 @@ const HOUR_SKIES = ['sun', 'part', 'cloud', 'fog', 'rain', 'snow', 'storm'];
 const written = (own, key) => own?.[key] !== undefined && own?.[key] !== null && own[key] !== '';
 const rounded = (v, limits) => (v === null || v === undefined ? '' : String(limits.step ? Math.round(v * 10) / 10 : Math.round(v)));
 
-// A line with the values as the site shows them. "עריכה" opens all of them, ready to change.
-function valueRow(item, { name, fields, skies, until, save }) {
-  const { own, model } = item;
-  const value = (key) => (written(own, key) ? own[key] : model?.[key]);
-  const mine = fields.some(([key]) => written(own, key));
-  const sky = value('icon') ?? 'part';
-  const chips = fields.filter(([key]) => key !== 'icon' && (key !== 'text' || written(own, 'text'))).map(([key, ic, label, limits]) =>
-    el('span', null, { class: written(own, key) ? 'mine' : '', title: `${label}: ${written(own, key) ? 'החזאי' : 'ממוחשב'}` }, icon(ic, label), limits ? `\u2066${rounded(value(key), limits) || '–'}\u2069${rounded(value(key), limits) ? limits.unit : ''}` : value(key)));
-  const row = el('li', null, mine ? { class: 'changed' } : {}, icon(sky, SKIES[sky]), el('b', name, {}, withIcon('small', mine ? 'user' : 'computer', mine ? 'שינוי של החזאי' : model ? 'ממוחשב' : 'אין תחזית')), el('div', null, { class: 'chips' }, ...chips));
-  const buttons = el('div', null, { class: 'row' }, button('pencil', 'עריכה', open));
-  if (mine) buttons.append(button('undo', 'חזרה לתחזית הממוחשבת', () => save(item, {}, null, 'חזר לתחזית הממוחשבת.')));
-  row.append(buttons);
-
-  function open() {
-    row.parentNode.querySelector('form')?.closest('li').querySelector('[data-close]').click();
-    const inputs = fields.map(([key, ic, label, limits]) => {
+// The values as the site shows them, ready to change inside the table. Nothing is sent before "שמירה".
+const dayName = (day) => (day === state.days[0].day ? 'היום' : weekday(day));
+function valueTable({ form, fields, skies, items, name, hidden, down, save }) {
+  const table = $(form).querySelector('table'), bar = $(form).querySelector('.savebar');
+  let rows = [];
+  const changed = () => rows.filter((row) => row.inputs.some((f) => f.input.value !== f.first));
+  function mark() {
+    for (const row of rows) for (const f of row.inputs) f.input.parentNode.classList.toggle('dirty', f.input.value !== f.first);
+    const n = changed().length;
+    bar.hidden = !n;
+    bar.querySelector('span').textContent = n === 1 ? 'שינוי בשורה אחת עוד לא נשמר' : `שינויים ב-${n} שורות עוד לא נשמרו`;
+  }
+  function line(item) {
+    const { own, model } = item, label = name(item);
+    const inputs = fields.map(([key, , title, limits]) => {
       let input;
       if (key === 'icon') {
-        input = el('select', null, {}, el('option', `לפי המחשב${model ? ` (${SKIES[model.icon]})` : ''}`, { value: '' }), ...skies.map((k) => el('option', SKIES[k], { value: k })));
+        input = el('select', null, {}, el('option', model ? `${SKIES[model.icon]} (מחשב)` : 'לפי המחשב', { value: '' }), ...skies.map((k) => el('option', SKIES[k], { value: k })));
         input.value = written(own, key) ? own[key] : '';
       } else if (limits) {
-        input = el('input', null, { type: 'number', inputmode: 'decimal', min: limits.min, max: limits.max, step: limits.step ?? 1, placeholder: `לפי המחשב: ${rounded(model?.[key], limits) || 'אין'}` });
-        input.value = rounded(value(key), limits);
+        input = el('input', null, { type: 'number', inputmode: 'decimal', min: limits.min, max: limits.max, step: limits.step ?? 1, placeholder: rounded(model?.[key], limits) });
+        input.value = rounded(written(own, key) ? own[key] : model?.[key], limits);
       } else {
         input = el('input', null, { maxlength: 80, placeholder: 'למשל: גשם עד הצהריים' });
         input.value = own?.text ?? '';
       }
-      return { key, input, first: input.value, limits, node: el('label', null, {}, withIcon('span', ic, `${label}${limits ? ` (${limits.unit.trim()})` : ''}`), input) };
+      input.setAttribute('aria-label', `${title}, ${label}`);
+      input.addEventListener('input', mark);
+      return { key, input, first: input.value, limits, mine: written(own, key) };
     });
-    const last = until && el('select', null, {}, ...until(item).map(([t, words]) => el('option', words, { value: t })));
-    const form = el('form', null, {}, el('div', null, { class: 'fields' }, ...inputs.map((f) => f.node), ...(last ? [el('label', null, {}, withIcon('span', 'clock', 'להחיל על'), last)] : [])),
-      el('p', 'שדה שמוחקים ממנו את הערך חוזר לתחזית הממוחשבת.', { class: 'lead' }),
-      el('div', null, { class: 'row' }, withIcon('button', 'save', 'שמירה', { class: 'btn', type: 'submit' }), button('close', 'ביטול', close)));
-    form.querySelector('.row button:last-child').dataset.close = '1';
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      // Only what was really changed becomes the forecaster's.
-      const changes = {};
-      for (const { key, input, first, limits } of inputs) if (input.value !== first) changes[key] = input.value.trim() === '' ? null : limits ? Number(input.value) : input.value.trim();
-      if (!Object.keys(changes).length && (!last || last.value === String(item.t))) return close();
-      save(item, changes, last && Number(last.value), 'נשמר ומופיע באתר.');
-    });
-    buttons.hidden = true;
-    row.append(form);
-    inputs[0].input.focus();
-    function close() { form.remove(); buttons.hidden = false; buttons.querySelector('button').focus(); }
+    const mine = inputs.some((f) => f.mine), row = { item, inputs };
+    const buttons = [];
+    if (down) buttons.push(small('prev', 'העתקת השורה לשעות שאחריה באותו יום', () => {
+      for (const next of rows) if (next.item.day === item.day && next.item.t > item.t) next.inputs.forEach((f, i) => { if (inputs[i].mine || inputs[i].input.value !== inputs[i].first) f.input.value = inputs[i].input.value; });
+      mark();
+    }));
+    if (mine) buttons.push(small('undo', 'חזרה לתחזית הממוחשבת', () => { for (const f of inputs) f.input.value = f.mine ? '' : f.first; mark(); }));
+    row.node = el('tr', null, {}, withIcon('th', written(own, 'icon') ? own.icon : model?.icon ?? 'part', label, { scope: 'row' }),
+      ...inputs.map((f) => el('td', null, { class: `${f.mine ? 'mine ' : ''}${f.limits ? 'number' : f.key}` }, f.input)),
+      el('td', null, {}, withIcon('small', mine ? 'user' : 'computer', mine ? 'החזאי' : 'מחשב')), el('td', null, {}, actions(...buttons)));
+    return row;
   }
-  return row;
-}
-const dayName = (day) => (day === state.days[0].day ? 'היום' : weekday(day));
-async function saveDay({ day, own }, changes, until, done) {
-  const values = done.startsWith('חזר') ? {} : { ...own, ...changes };
-  if (await act('forecast', { days: [{ day, ...values }] }, `${dayName(day)}: ${done}`)) renderDays();
-}
-function renderDays() {
-  $('editDays').replaceChildren(...state.days.map((d) => valueRow(d, { name: `${dayName(d.day)} ${shortDate(noon(d.day))}`, fields: DAY_FIELDS, skies: Object.keys(SKIES), save: saveDay })));
-}
-let hourDay = null;
-async function saveHour(item, changes, until, done) {
-  const back = done.startsWith('חזר');
-  const hours = state.hours.filter((h) => h.t >= item.t && h.t <= (until ?? item.t)).map((h) => {
-    // The other hours in the range get the same changed values, and keep the rest of their own.
-    return { t: h.t, ...(back ? {} : { ...h.own, ...(h.t === item.t ? {} : item.own), ...changes }) };
+  function show() { for (const row of rows) row.node.hidden = Boolean(hidden?.(row.item)); }
+  function render() {
+    rows = items().map(line);
+    fill(table.id, [['calendar', down ? 'שעה' : 'יום'], ...fields.map(([, ic, title, limits]) => [ic, limits ? `${title} (${limits.unit.trim()})` : title]), ['computer', 'מקור'], ['undo', 'פעולות']], rows.map((row) => row.node), 'עוד אין תחזית.');
+    show();
+    mark();
+  }
+  bar.querySelector('button[type=button]').addEventListener('click', render);
+  $(form).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const wrong = rows.find((row) => row.inputs.some((f) => !f.input.checkValidity()));
+    if (wrong) {
+      if (wrong.node.hidden) { hourDay = wrong.item.day; renderHours(); }
+      return wrong.inputs.find((f) => !f.input.checkValidity()).input.reportValidity();
+    }
+    // Only what was really changed becomes the forecaster's. An empty field goes back to the computer.
+    const list = changed().map(({ item, inputs }) => {
+      const values = { ...item.own };
+      for (const { key, input, first, limits } of inputs) if (input.value !== first) values[key] = input.value.trim() === '' ? null : limits ? Number(input.value) : input.value.trim();
+      return [item, values];
+    });
+    if (list.length && await save(list)) render();
   });
-  if (await act('hours', { hours }, `${time(item.t)}: ${done}`)) renderHours();
+  return { render, show, dirty: () => changed().length > 0 };
 }
+const small = (ic, label, run) => { const b = el('button', null, { type: 'button', class: `small ${ic}`, title: label, 'aria-label': label }, icon(ic)); b.addEventListener('click', run); return b; };
+const dayTable = valueTable({ form: 'dayForm', fields: DAY_FIELDS, skies: Object.keys(SKIES), items: () => state.days, name: (d) => `${dayName(d.day)} ${shortDate(noon(d.day))}`,
+  save: (list) => act('forecast', { days: list.map(([{ day }, values]) => ({ day, ...values })) }, 'התחזית נשמרה ומופיעה באתר.') });
+let hourDay = null;
+const hourTable = valueTable({ form: 'hourForm', fields: HOUR_FIELDS, skies: HOUR_SKIES, items: () => state.hours, name: (h) => time(h.t), hidden: (h) => h.day !== hourDay, down: true,
+  save: (list) => act('hours', { hours: list.map(([{ t }, values]) => ({ t, ...values })) }, 'השעות נשמרו ומופיעות באתר.') });
+// Changing the day only hides rows, so values that were typed for another day stay.
 function renderHours() {
   const names = [...new Set(state.hours.map((h) => h.day))];
   if (!names.includes(hourDay)) hourDay = names[0];
@@ -117,19 +133,14 @@ function renderHours() {
     b.addEventListener('click', () => { hourDay = d; renderHours(); });
     return b;
   }));
-  const list = state.hours.filter((h) => h.day === hourDay);
-  const until = ({ t }) => list.filter((h) => h.t >= t).map((h, i) => [h.t, i ? `עד ${time(h.t + HOUR)} (${i + 1} שעות)` : 'רק השעה הזאת']);
-  $('editHours').replaceChildren(...(list.length ? list.map((h) => valueRow(h, { name: time(h.t), fields: HOUR_FIELDS, skies: HOUR_SKIES, until, save: saveHour })) : [none('עוד אין תחזית שעתית.')]));
+  hourTable.show();
 }
 
 // ---------- Lists ----------
 
-function postRow(p, pending) {
-  const actions = el('div', null, { class: 'row' });
-  if (pending) actions.append(button('ok', 'אישור', () => act('post-approve', { id: p.id }, 'ההודעה פורסמה.')));
-  actions.append(deleteButton(() => act('post-delete', { id: p.id }, 'ההודעה נמחקה.')));
-  return el('li', null, {}, icon('chat'), el('b', p.parent ? `תגובה ל: ${p.thread ?? 'דיון שנמחק'}` : p.title), withIcon('small', 'user', `${p.name}, ${ago(p.t)}`), el('p', p.body), actions);
-}
+const POSTS = [['chat', 'הודעה'], ['user', 'מי כתב'], ['clock', 'מתי'], ['pencil', 'פעולות']];
+const postRow = (p, pending) => cells(words(p.parent ? `תגובה ל: ${p.thread ?? 'דיון שנמחק'}` : p.title, p.body), p.name, ago(p.t),
+  actions(...(pending ? [button('ok', 'אישור', () => act('post-approve', { id: p.id }, 'ההודעה פורסמה.'))] : []), deleteButton(() => act('post-delete', { id: p.id }, 'ההודעה נמחקה.'))));
 // Only here does the site tell the written forecast from the computed one.
 function renderCompare(rows) {
   const said = rows.filter((d) => d.saidIcon !== null);
@@ -141,7 +152,6 @@ function renderCompare(rows) {
   $('compare').replaceChildren(...(said.length ? [head] : []), ...said.map((d) => el('tr', null, {}, el('th', `${weekday(d.day)} ${shortDate(noon(d.day))}`, { scope: 'row' }),
     withIcon('td', 'user', range(d.saidMax, d.saidMin)), withIcon('td', 'temp', range(d.maxC, d.minC)), withIcon('td', d.saidIcon || 'computer', d.saidText || SKIES[d.saidIcon] || 'לפי המחשב'))));
 }
-const none = (text) => withIcon('li', 'ok', text, { class: 'empty' });
 
 let postPage = 0;
 async function loadPosts() {
@@ -154,7 +164,7 @@ async function loadPosts() {
     more = part.more;
     if (!more) break;
   }
-  $('approved').replaceChildren(...(rows.length ? rows.map((p) => postRow(p, false)) : [none(q ? 'לא נמצאו הודעות.' : 'עוד לא פורסמו הודעות.')]));
+  fill('approved', POSTS, rows.map((p) => postRow(p, false)), q ? 'לא נמצאו הודעות.' : 'עוד לא פורסמו הודעות.');
   $('postMore').hidden = !more;
 }
 $('postFind').addEventListener('submit', (e) => { e.preventDefault(); postPage = 0; loadPosts().catch((err) => say(err.message)); });
@@ -167,8 +177,9 @@ async function load() {
   $('panel').hidden = false;
   renderCompare(s.compare);
   // Keep a value that is being typed.
-  if (!$('editDays').querySelector('form')) renderDays();
-  if (!$('editHours').querySelector('form')) renderHours();
+  if (!dayTable.dirty()) dayTable.render();
+  if (!hourTable.dirty()) hourTable.render();
+  renderHours();
   if (!$('reminders').contains(document.activeElement) && !$('reminders').dataset.dirty) {
     $('rOn').checked = s.reminders.on;
     $('rTime').value = s.reminders.deadline;
@@ -177,15 +188,15 @@ async function load() {
   const { whatsapp, mail } = s.reminders.channels;
   $('rChannels').replaceChildren(...[['chat', 'וואטסאפ', whatsapp], ['mail', 'מייל', mail]].map(([ic, name, on]) => withIcon('span', ic, `${name}: ${on ? 'מחובר' : 'עוד לא מחובר'}`, { class: 'empty' })));
   $('count').textContent = s.pending.length ? `(${s.pending.length})` : '';
-  $('pending').replaceChildren(...(s.pending.length ? s.pending.map((p) => postRow(p, true)) : [none('אין הודעות שמחכות.')]));
-  $('guestPhotos').replaceChildren(...(s.guestPhotos.length ? s.guestPhotos.map((p) => el('figure', null, {}, el('img', null, { src: `/api/admin/guest-photo?id=${p.id}`, alt: p.caption, loading: 'lazy' }), withIcon('figcaption', 'user', `${p.caption}, ${p.name}, ${ago(p.t)}`),
-    el('div', null, { class: 'row' }, button('ok', 'אישור', () => act('guest-photo-approve', { id: p.id }, 'התמונה עלתה לאתר.')), deleteButton(() => act('guest-photo-delete', { id: p.id }, 'התמונה נמחקה.'))))) : [withIcon('p', 'ok', 'אין תמונות שמחכות.', { class: 'empty' })]));
-  $('contacts').replaceChildren(...(s.contacts.length ? s.contacts.map((c) => el('li', null, {}, icon('mail'), el('b', c.name), withIcon('small', 'clock', [c.reply, ago(c.t)].filter(Boolean).join(', ')), el('p', c.body), el('div', null, { class: 'row' }, deleteButton(() => act('contact-delete', { id: c.id }, 'הפנייה נמחקה.'))))) : [none('אין פניות.')]));
-  $('newsList').replaceChildren(...(s.news.length ? s.news.map((n) => el('li', null, {}, icon('news'), el('b', n.title), withIcon('small', 'clock', `${ago(n.t)}${n.pop ? ', קופצת באתר' : ''}`), ...(n.body ? [el('p', n.body)] : []),
-    el('div', null, { class: 'row' }, button('pencil', 'עריכה', () => editNews(n)), newsPhoto(n, s.photos), deleteButton(() => act('news-delete', { id: n.id }, 'החדשה נמחקה.'))))) : [none('עוד אין חדשות.')]));
-  $('photoList').replaceChildren(...s.photos.map(photoCard));
-  $('pageList').replaceChildren(...(s.pages.length ? s.pages.map((p) => el('li', null, {}, icon('page'), el('a', p.title, { href: `/page?id=${p.id}` }), withIcon('small', 'clock', `עודכן: ${ago(p.t)}`),
-    el('div', null, { class: 'row' }, button('pencil', 'עריכה', () => editPage(p)), deleteButton(() => act('page-delete', { id: p.id }, 'הדף נמחק.'))))) : [none('עוד אין דפים.')]));
+  fill('pending', POSTS, s.pending.map((p) => postRow(p, true)), 'אין הודעות שמחכות.');
+  fill('guestPhotos', [['camera', 'תמונה'], ['pencil', 'כיתוב'], ['user', 'מי שלח'], ['clock', 'מתי'], ['pencil', 'פעולות']], s.guestPhotos.map((p) => cells(thumb(`/api/admin/guest-photo?id=${p.id}`, p.caption), words(p.caption), p.name, ago(p.t),
+    actions(button('ok', 'אישור', () => act('guest-photo-approve', { id: p.id }, 'התמונה עלתה לאתר.')), deleteButton(() => act('guest-photo-delete', { id: p.id }, 'התמונה נמחקה.'))))), 'אין תמונות שמחכות.');
+  fill('contacts', [['mail', 'פנייה'], ['send', 'איך לחזור'], ['clock', 'מתי'], ['pencil', 'פעולות']], s.contacts.map((c) => cells(words(c.name, c.body), c.reply, ago(c.t), actions(deleteButton(() => act('contact-delete', { id: c.id }, 'הפנייה נמחקה.'))))), 'אין פניות.');
+  fill('newsList', [['news', 'חדשה'], ['clock', 'מתי'], ['bell', 'קופצת'], ['camera', 'תמונה'], ['pencil', 'פעולות']], s.news.map((n) => cells(words(n.title, n.body), ago(n.t), n.pop ? 'כן' : 'לא', newsPhoto(n, s.photos),
+    actions(button('pencil', 'עריכה', () => editNews(n)), deleteButton(() => act('news-delete', { id: n.id }, 'החדשה נמחקה.'))))), 'עוד אין חדשות.');
+  if (!$('photoList').contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') fill('photoList', [['camera', 'תמונה'], ['pencil', 'כיתוב'], ['sun', 'תמונת היום'], ['pencil', 'פעולות']], s.photos.map(photoRow), 'עוד אין תמונות.');
+  fill('pageList', [['page', 'דף'], ['clock', 'עודכן'], ['pencil', 'פעולות']], s.pages.map((p) => cells(el('a', p.title, { href: `/page?id=${p.id}` }), ago(p.t),
+    actions(button('pencil', 'עריכה', () => editPage(p)), deleteButton(() => act('page-delete', { id: p.id }, 'הדף נמחק.'))))), 'עוד אין דפים.');
   if (s.message && !$('mTitle').value && !$('mText').value) { $('mTitle').value = s.message.title; $('mText').value = s.message.text; }
   renderHome(s);
   route();
@@ -198,24 +209,20 @@ function newsPhoto(n, photos) {
   if (n.photo && !photos.some((p) => p.id === n.photo)) pick.append(el('option', 'תמונה ישנה יותר', { value: n.photo }));
   pick.value = n.photo ?? '';
   pick.addEventListener('change', () => act('news-photo', { id: n.id, photo: Number(pick.value) || null }, pick.value ? 'התמונה צורפה לחדשה.' : 'התמונה הוסרה מהחדשה.'));
-  return el('label', null, { class: 'pick' }, withIcon('span', 'camera', 'תמונה'), pick);
+  pick.setAttribute('aria-label', `תמונה לחדשה: ${n.title}`);
+  return pick;
 }
-function photoCard(p) {
+const thumb = (src, alt) => el('img', null, { src, alt, loading: 'lazy', class: 'thumb' });
+// A caption is changed in its place and saved when leaving the field.
+function photoRow(p) {
   const today = state.photoOfDay === p.id;
-  const star = button('sun', 'תמונת היום', () => act('photo-of-day', { id: today ? null : p.id }, today ? 'אין עכשיו תמונת יום.' : 'התמונה מופיעה באתר כתמונת היום.'));
+  const star = button('sun', today ? 'זו תמונת היום' : 'לבחור', () => act('photo-of-day', { id: today ? null : p.id }, today ? 'אין עכשיו תמונת יום.' : 'התמונה מופיעה באתר כתמונת היום.'));
   star.setAttribute('aria-pressed', today);
-  const card = el('figure', null, {}, el('img', null, { src: `/photo/${p.id}`, alt: p.caption, loading: 'lazy' }), withIcon('figcaption', 'camera', p.caption));
-  const buttons = el('div', null, { class: 'row' }, button('pencil', 'עריכת הכיתוב', () => {
-    const input = el('input', null, { maxlength: 120, required: '', 'aria-label': 'כיתוב' });
-    input.value = p.caption;
-    const form = el('form', null, {}, input, el('div', null, { class: 'row' }, withIcon('button', 'save', 'שמירה', { class: 'btn', type: 'submit' }), button('close', 'ביטול', () => { form.remove(); buttons.hidden = false; })));
-    form.addEventListener('submit', (e) => { e.preventDefault(); act('photo-caption', { id: p.id, caption: input.value }, 'הכיתוב נשמר.'); });
-    buttons.hidden = true;
-    card.append(form);
-    input.focus();
-  }), star, deleteButton(() => act('photo-delete', { id: p.id }, 'התמונה נמחקה.')));
-  card.append(buttons);
-  return card;
+  const input = el('input', null, { maxlength: 120, 'aria-label': 'כיתוב' });
+  input.value = p.caption;
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+  input.addEventListener('change', () => { if (input.value.trim()) act('photo-caption', { id: p.id, caption: input.value.trim() }, 'הכיתוב נשמר.'); else input.value = p.caption; });
+  return cells(thumb(`/photo/${p.id}`, p.caption), el('td', null, { class: 'text' }, input), star, actions(deleteButton(() => act('photo-delete', { id: p.id }, 'התמונה נמחקה.'))));
 }
 
 // ---------- Opening screen ----------
@@ -224,31 +231,42 @@ const GROUPS = [['write', 'לכתוב ולהוסיף', 'pencil'], ['', 'לאשר
 const screens = [...$('panel').querySelectorAll(':scope > section')];
 screens.forEach((node, i) => {
   node.dataset.screen ??= `more${i}`;
-  node.prepend(withIcon('a', 'prev', 'לכל האפשרויות', { class: 'back', href: '#' }));
 });
 const labelOf = (node) => [...node.querySelector('h2').childNodes].find((n) => n.nodeType === 3 && n.data.trim()).data.trim();
 function renderHome(s) {
   const waiting = { pending: s.pending.length, guests: s.guestPhotos.length, contacts: s.contacts.length };
-  $('tiles').replaceChildren(...GROUPS.map(([group, title, ic]) => el('section', null, {}, withIcon('h2', ic, title), el('div', null, { class: 'options' }, ...screens.filter((n) => (n.dataset.group ?? '') === group).map((n) => {
-    const count = waiting[n.dataset.screen];
-    return withIcon('a', n.querySelector('h2').dataset.ic, labelOf(n), { href: `#${n.dataset.screen}` }).appendChild(el('em', count || '', count ? { class: 'badge', 'aria-label': `${count} מחכים` } : { hidden: '' })).parentNode;
-  })))));
-  const some = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
-  const todo = [
-    s.days[1].own ? null : ['part', 'עוד אין תחזית משלך למחר. בינתיים מוצגת התחזית הממוחשבת.', 'forecast'],
-    waiting.pending ? ['chat', some(waiting.pending, 'הודעה אחת בפורום מחכה לאישור.', 'הודעות בפורום מחכות לאישור.'), 'pending'] : null,
-    waiting.guests ? ['camera', some(waiting.guests, 'תמונה אחת מגולש מחכה לאישור.', 'תמונות מגולשים מחכות לאישור.'), 'guests'] : null,
-    waiting.contacts ? ['mail', some(waiting.contacts, 'פנייה אחת מ"צרו קשר".', 'פניות מ"צרו קשר".'), 'contacts'] : null,
-    s.connected ? null : ['station', 'אין כרגע קשר עם התחנה. האתר מנסה שוב לבד כל כמה דקות.', null],
-  ].filter(Boolean);
-  $('today').replaceChildren(...(todo.length ? todo.map(([ic, words, to]) => el('li', null, {}, to ? withIcon('a', ic, words, { href: `#${to}` }) : withIcon('span', ic, words))) : [el('li', null, {}, withIcon('span', 'ok', 'הכול מעודכן. אין משהו שמחכה.'))]));
+  const state = {
+    forecast: s.days[1].own ? 'למחר יש תחזית שלך' : 'למחר עוד אין תחזית שלך, ומוצגת הממוחשבת',
+    hours: s.hours.some((h) => h.own) ? `שעות עם ערכים שלך: ${s.hours.filter((h) => h.own).length}` : 'הכול לפי המחשב', photos: s.photoOfDay ? 'נבחרה תמונת יום' : 'לא נבחרה תמונת יום',
+    forum: 'חיפוש ומחיקה של הודעות', compare: 'מה נחזה ומה נמדד ב-30 הימים האחרונים',
+    message: s.message ? `מוצגת: ${s.message.title}` : 'אין הודעה באתר', news: s.news[0] ? `האחרונה: ${s.news[0].title}` : 'עוד אין חדשות',
+    pages: s.pages.length ? `דפים באתר: ${s.pages.length}` : 'עוד אין דפים', reminders: s.reminders.on ? 'פועלות' : 'כבויות',
+  };
+  for (const [key, n] of Object.entries(waiting)) state[key] = n ? `מחכות: ${n}` : 'אין מה לאשר';
+  if (!waiting.contacts) state.contacts = 'אין פניות';
+  const groups = GROUPS.map(([group, title, ic]) => [title, ic, screens.filter((n) => (n.dataset.group ?? '') === group)]);
+  const to = (n, name = labelOf(n)) => withIcon('a', n.querySelector('h2').dataset.ic, name, { href: `#${n.dataset.screen}` });
+  $('tabs').replaceChildren(withIcon('a', 'lock', 'סיכום', { href: '#' }), ...groups.flatMap(([, , list]) => list).map((n) => {
+    const a = to(n, n.dataset.short ?? labelOf(n)), count = waiting[n.dataset.screen];
+    if (count) a.append(el('em', count, { class: 'badge', 'aria-label': `${count} מחכים` }));
+    return a;
+  }));
+  $('today').hidden = s.connected;
+  $('today').replaceChildren(withIcon('span', 'station', 'אין כרגע קשר עם התחנה. האתר מנסה שוב לבד כל כמה דקות.'));
+  fill('tiles', [['menu', 'אזור'], ['info', 'מה המצב']], groups.flatMap(([title, ic, list]) => [
+    el('tr', null, { class: 'group' }, withIcon('th', ic, title, { colspan: 2, scope: 'colgroup' })),
+    ...list.map((n) => { const row = cells(to(n), state[n.dataset.screen] ?? ''); if (waiting[n.dataset.screen]) row.className = 'waiting'; return row; })]), '');
 }
 // The address after # says which screen is open, so the phone's back button works.
 function route() {
   const open = screens.find((n) => n.dataset.screen === location.hash.slice(1));
   screens.forEach((n) => { n.hidden = n !== open; });
-  $('home').hidden = $('adminTitle').hidden = $('logout').hidden = Boolean(open);
-  if ($('login').hidden === false) $('adminTitle').hidden = false;
+  $('home').hidden = Boolean(open);
+  $('adminTitle').hidden = false;
+  for (const a of $('tabs').children) {
+    const here = a.hash.slice(1) === (open?.dataset.screen ?? '');
+    if (here) { a.setAttribute('aria-current', 'page'); $('tabs').scrollLeft += a.getBoundingClientRect().left - $('tabs').getBoundingClientRect().left - ($('tabs').clientWidth - a.offsetWidth) / 2; } else a.removeAttribute('aria-current');
+  }
 }
 addEventListener('hashchange', () => { if (!$('panel').hidden) { route(); scrollTo({ top: 0, behavior: 'instant' }); } });
 
@@ -282,13 +300,17 @@ $('message').addEventListener('submit', (e) => {
   act('message', { title: $('mTitle').value, text: $('mText').value, hours: Number($('mHours').value) }, 'ההודעה פורסמה.');
 });
 $('mClear').addEventListener('click', () => { $('mTitle').value = ''; $('mText').value = ''; act('message', { clear: true }, 'ההודעה הוסרה.'); });
-// One form both adds and edits; `id` is empty when adding.
+// One form both adds and edits; `id` is empty when adding. It stays closed until it is needed.
 function formFor(form, title, cancel, addTitle, editTitle) {
   let id = null;
-  const set = (value) => { id = value; $(title).textContent = id ? editTitle : addTitle; $(cancel).hidden = !id; };
-  const reset = () => { $(form).reset(); set(null); };
+  const add = $(form).previousElementSibling;
+  const show = (on) => { $(form).hidden = !on; add.hidden = on; };
+  const set = (value) => { id = value; $(title).textContent = id ? editTitle : addTitle; };
+  const reset = () => { $(form).reset(); set(null); show(false); };
+  const open = (value) => { set(value); show(true); $(form).scrollIntoView({ block: 'center' }); $(form).querySelector('input').focus({ preventScroll: true }); };
   $(cancel).addEventListener('click', reset);
-  return { reset, id: () => id, edit: (value) => { set(value); $(form).scrollIntoView({ block: 'center' }); $(form).querySelector('input').focus({ preventScroll: true }); } };
+  add.addEventListener('click', () => open(null));
+  return { reset, id: () => id, edit: open };
 }
 const newsForm = formFor('newsForm', 'newsFormTitle', 'nCancel', 'הוספת חדשה', 'עריכת חדשה');
 function editNews(n) { $('nTitle').value = n.title; $('nBody').value = n.body; $('nPop').checked = Boolean(n.pop); newsForm.edit(n.id); }
@@ -299,18 +321,19 @@ $('newsForm').addEventListener('submit', async (e) => {
 const pageForm = formFor('pageForm', 'pageFormTitle', 'gCancel', 'הוספת דף', 'עריכת דף');
 $('gCancel').addEventListener('click', () => { $('gRemoveRow').hidden = true; });
 function editPage(p) { $('pageForm').reset(); $('gTitle').value = p.title; $('gBody').value = p.body; $('gRemoveRow').hidden = !p.picture; pageForm.edit(p.id); }
+const photoForm = formFor('photoForm', 'photoFormTitle', 'pCancel', 'הוספת תמונה', '');
 const opened = async (file) => { try { return await shrink(file); } catch { say('לא הצלחתי לפתוח את התמונה. כדאי לנסות קובץ JPG או PNG.'); return null; } };
 $('pageForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const file = $('gFile').files[0], data = file ? await opened(file) : null;
   if (file && !data) return;
-  if (await act('page', { id: pageForm.id(), title: $('gTitle').value, body: $('gBody').value, data, removePicture: $('gRemove').checked }, 'הדף נשמר ומופיע בתפריט הצד.')) { pageForm.reset(); $('gRemoveRow').hidden = true; }
+  if (await act('page', { id: pageForm.id(), title: $('gTitle').value, body: $('gBody').value, data, removePicture: $('gRemove').checked }, 'הדף נשמר ומופיע בתפריט.')) { pageForm.reset(); $('gRemoveRow').hidden = true; }
 });
 $('photoForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   say('מעלה תמונה…');
   const data = await opened($('pFile').files[0]);
-  if (data && await act('photo', { caption: $('pCaption').value, data }, 'התמונה עלתה לאתר.')) e.target.reset();
+  if (data && await act('photo', { caption: $('pCaption').value, data }, 'התמונה עלתה לאתר.')) photoForm.reset();
 });
 
 api('/api/me').then(({ admin, configured }) => {
