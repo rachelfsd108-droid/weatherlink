@@ -7,13 +7,14 @@ const MENU = [
   ['תחזית', [['/#adviceSection', 'מה מתאים היום', 'bulb'], ['/#hourlySection', 'שעתי', 'clock'], ['/#daysSection', 'יומי', 'calendar'], ['/cities', 'הארץ והעולם', 'globe'], ['/votes', 'תחזיות אהובות', 'heart']]],
   ['מה קורה עכשיו', [['/#measuredSection', 'עכשיו בפירוט', 'station'], ['/radar', 'מכ"ם גשם', 'radar'], ['/radar#sat', 'לוויין', 'satellite'], ['/rain', 'גשם', 'rain'], ['/news', 'חדשות', 'news'], ['/#chartsSection', 'גרפים', 'chart']]],
   ['מה היה', [['/archive', 'ארכיון', 'calendar'], ['/climate', 'ממוצעים ושיאים', 'trophy'], ['/rain#seasonsBox', 'עונות גשם', 'drop'], ['/reports', 'דוחות חודשיים', 'page'], ['/snow', 'שלג', 'snowman'], ['/warming', 'התחממות', 'warm']]],
-  ['קהילה', [['/forum', 'פורום', 'chat'], ['/photos', 'תמונות', 'camera'], ['/photos#day', 'תמונת היום', 'sun'], ['/#feelSection', 'איך ההרגשה בחוץ', 'temp'], ['/votes#poll-box', 'העונה הכי טובה', 'part']]],
-  ['עוד באתר', [['/tips', 'טיפים ומיתוסים', 'question'], ['/blessings', 'ברכות ותפילות', 'book'], ['/#arrangeSection', 'סידור הדף', 'layout'], ['/about', 'אודות', 'info'], ['/contact', 'צרו קשר', 'mail']]],
+  ['קהילה', [['/forum', 'פורום', 'chat'], ['/photos', 'תמונות', 'camera'], ['/photos#day', 'תמונת היום', 'sun'], ['/#feelSection', 'איך ההרגשה בחוץ', 'temp'], ['/join', 'הרשמה וכניסה', 'user'], ['/votes#poll-box', 'העונה הכי טובה', 'part']]],
+  ['עוד באתר', [['/alerts', 'התראות לטלפון', 'bell'], ['/tips', 'טיפים ומיתוסים', 'question'], ['/blessings', 'ברכות ותפילות', 'book'], ['/#arrangeSection', 'סידור הדף', 'layout'], ['/about', 'אודות', 'info'], ['/contact', 'צרו קשר', 'mail']]],
 ];
 // What the manager can add: name and icon of each kind.
 const ITEM_KINDS = { live: ['שידור חי', 'camera'], video: ['סרטונים', 'eye'], route: ['מסלולי ריצה', 'run'], faq: ['שאלות ותשובות', 'question'], social: ['רשתות חברתיות', 'globe'] };
 const HOUR = 3_600_000;
 const TZ = 'Asia/Jerusalem';
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage is off */ } } };
 const $ = (id) => document.getElementById(id);
 const fmt = (options) => { const f = new Intl.DateTimeFormat('he-IL', { timeZone: TZ, ...options }); return (t) => f.format(new Date(t)); };
 const time = fmt({ hour: '2-digit', minute: '2-digit' });

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>הרשמה וכניסה</title>
+<meta name="description" content="הרשמה לפורום של ביתר WEATHER, בלי מייל ובלי טלפון">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/img/logo.svg">
+<link rel="apple-touch-icon" href="/img/icon-192.png">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="preload" href="/fonts/plex-hebrew-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/features.css">
+</head>
+<body>
+<div class="head"><div class="wrap"><header id="header"></header></div></div>
+<script src="/icons.js"></script>
+<script src="/icons-more.js"></script>
+<script src="/base.js"></script>
+<main class="wrap">
+<h1 data-ic="user" id="title">הרשמה וכניסה</h1>
+<p id="status" role="status" class="lead"></p>
+<div id="guest" hidden>
+<p class="lead">שם שנרשם שמור רק לך בפורום, ומופיע עם הסימן "רשום". אין צורך במייל או בטלפון.</p>
+<form class="form card" id="join"><h2 data-ic="add">הרשמה</h2>
+  <label><span data-ic="user">השם שיופיע בפורום</span><input id="name" maxlength="30" autocomplete="nickname" required></label>
+  <label class="trap" aria-hidden="true">אתר<input id="website" tabindex="-1" autocomplete="off"></label>
+  <button class="btn" type="submit" data-ic="ok">הרשמה</button></form>
+<form class="form card" id="enter"><h2 data-ic="lock">כבר נרשמת?</h2>
+  <label><span data-ic="lock">הקוד האישי</span><input id="code" maxlength="20" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+  <button class="btn" type="submit" data-ic="ok">כניסה</button>
+  <p class="lead">הקוד אבד? אפשר לבקש קוד חדש דרך <a href="/contact">צרו קשר</a>.</p></form>
+</div>
+<section id="fresh" class="card" hidden><h2 data-ic="lock">הקוד האישי שלך</h2><p class="code" id="newCode" dir="ltr"></p>
+  <p class="lead">כדאי לשמור אותו עכשיו. הקוד מופיע פעם אחת, וצריך אותו כדי להיכנס ממכשיר אחר.</p>
+  <button type="button" id="copy" data-ic="save">העתקת הקוד</button></section>
+<div id="member" hidden>
+  <section><h2 data-ic="chat">הדיונים שלי</h2><ul class="list card" id="threads"></ul><p class="lead" id="none"></p></section>
+  <div class="row"><a class="btn" href="/forum" data-ic="chat">לפורום</a><a class="btn" href="/alerts" data-ic="bell">התראות על תגובות</a><button type="button" id="leave" data-ic="exit">יציאה</button></div>
+</div>
+</main>
+<script src="/join.js"></script>
+</body>
+</html>
