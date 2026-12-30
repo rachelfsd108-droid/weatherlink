@@ -195,7 +195,7 @@ function renderSeason(today) {
   const at = Math.floor((((angle + 45) % 360) + 360) % 360 / 90), [, name, words] = SEASON_WORDS[at];
   const point = (deg, r) => { const a = ((deg - 90) * Math.PI) / 180; return `${(100 + r * Math.cos(a)).toFixed(1)} ${(100 + r * Math.sin(a)).toFixed(1)}`; };
   const dial = svg('svg', { viewBox: '0 0 200 200', role: 'img', 'aria-label': `שעון עונות: ${name}` });
-  ['#9bd8ff', '#bfe8b0', '#ffe28a', '#f3c39b'].forEach((color, i) => {
+  ['#c3d9ec', '#c9dcc4', '#f0dfb4', '#e6d0b8'].forEach((color, i) => {
     dial.append(svg('path', { d: `M${point(i * 90 - 45, 92)}A92 92 0 0 1 ${point(i * 90 + 45, 92)}L${point(i * 90 + 45, 60)}A60 60 0 0 0 ${point(i * 90 - 45, 60)}z`, fill: color, stroke: '#fff', 'stroke-width': 3 }));
     const [x, y] = point(i * 90, 76).split(' ');
     dial.append(svg('text', { x, y: Number(y) + 5, 'text-anchor': 'middle' }, SEASON_WORDS[i][1]));

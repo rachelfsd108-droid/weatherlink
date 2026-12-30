@@ -8,8 +8,8 @@
 .matters li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .matters .ic { width: 22px; height: 22px; color: var(--navy); } .matters a { text-decoration: none; } .matters a:hover { text-decoration: underline; }
 .times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .times .card { padding: 4px 0; }
-.times ul { list-style: none; padding: 0; margin-top: 10px; display: flex; flex-wrap: wrap; gap: 7px; }
-.times li { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9px; background: var(--pale); font-size: 13px; } .times li .ic { width: 19px; height: 19px; color: var(--navy); }
+.times ul { list-style: none; padding: 0; margin-top: 10px; display: flex; flex-wrap: wrap; gap: 2px 22px; }
+.times li { display: flex; align-items: center; gap: 6px; padding: 4px 0; font-size: 13px; } .times li .ic { width: 19px; height: 19px; color: var(--navy); }
 #bad li { background: #f1f4f8; color: var(--muted); } #bad .ic { color: inherit; --tint: transparent; }
 #hourly .val { display: block; margin: 4px auto; } #hourly svg.val { width: 24px; height: 24px; color: var(--navy); }
 .days .more { grid-column: 1 / -1; }

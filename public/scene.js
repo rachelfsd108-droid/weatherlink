@@ -44,6 +44,13 @@ const scene = (() => {
   // On a phone the town stands in the gap below the first words, and everything after it is on the dark ground.
   const words = box.querySelector('.now > div'), phone = () => matchMedia('(max-width: 800px)').matches;
   let line = 0;
+  const middle = (e) => (e.offsetLeft + e.offsetWidth / 2) / W, note = box.querySelector('.note');
+  // The free sky between the two columns of words, as [center, half of its width]. The sun and the moon move there.
+  function gap() {
+    if (phone()) return document.dir === 'ltr' ? [0.79, 0.09] : [0.21, 0.09];
+    const [a, b] = [words, note].sort((x, y) => x.offsetLeft - y.offsetLeft), from = (a.offsetLeft + a.offsetWidth) / W, to = b.offsetLeft / W;
+    return [(from + to) / 2, clamp((to - from) / 2 - 0.05, 0, 0.09)];
+  }
   const horizon = () => line;
   const ridge = (x, i) => horizon() + H * [-0.015, 0.02, 0.055, 0.1][i] * (phone() ? 780 / H : 1) + Math.min(H, 900) * 0.017 * (Math.sin(x / 190 + [1, 2.6, 4, 5.2][i]) + 0.5 * Math.sin(x / 83 + [2.3, 6, 9.2, 12][i]));
   function hill(g, i, color) {
@@ -57,7 +64,7 @@ const scene = (() => {
   // The moon as it really is tonight.
   function moon(g, v) {
     const age = ((((v.t - Date.UTC(2000, 0, 6, 18, 14)) / DAY_MS) % 29.530588) + 29.530588) % 29.530588, lit = age / 29.530588, r = Math.min(W, H) * 0.034;
-    const x = W * (phone() ? 0.2 : 0.47), y = H * (phone() ? 0.17 : 0.2), glow = g.createRadialGradient(x, y, r * 0.5, x, y, r * 6);
+    const x = W * gap()[0], y = phone() ? line * 0.5 : H * 0.2, glow = g.createRadialGradient(x, y, r * 0.5, x, y, r * 6);
     glow.addColorStop(0, `rgba(255,240,205,${0.28 * Math.sin(Math.PI * lit) + 0.04})`);
     glow.addColorStop(1, 'rgba(255,240,205,0)');
     g.fillStyle = glow;
@@ -74,7 +81,7 @@ const scene = (() => {
   }
   function town(g, v) {
     const stone = mix(rgb('#14263f'), v.sky === 'snow' ? rgb('#e9e4d8') : rgb('#dccba6'), v.day * (v.clear ? 0.92 : 0.66)), lit = clamp(1 - v.day * 1.6), friday = new Date(v.t).getDay() === 5;
-    const n = Math.round(clamp(W * 0.42, 150, 760) / 17), start = phone() ? W * 0.04 : W * 0.05;
+    const n = Math.round(clamp(W * 0.38, 150, 700) / 17), start = phone() ? W * 0.04 : clamp(middle(words) * W - n * 8.5, 20, W - n * 17 - 20);
     for (let k = 0; k < n; k++) {
       const x = start + k * 17, w = 13 + rand(k + 1) * 8, h = 15 + rand(k + 40) * 26, y = ridge(x + w / 2, 2) + 3;
       g.fillStyle = css(mix(stone, [0, 0, 0], rand(k + 80) * 0.16));
@@ -101,7 +108,7 @@ const scene = (() => {
     if (v.clear && !v.up && v.day < 0.35) moon(g, v);
     if (v.clear && v.up) {
       // From right to left, like the hours on the line below.
-      const x = W * (phone() ? 0.36 - 0.26 * v.part : 0.6 - 0.22 * v.part), y = y0 - Math.sin(Math.PI * v.part) * H * (phone() ? 0.36 : 0.4), r = Math.min(W, H) * 0.04;
+      const x = W * (gap()[0] + gap()[1] * (1 - 2 * v.part)), y = y0 - Math.sin(Math.PI * v.part) * y0 * (phone() ? 0.62 : 0.73), r = Math.min(W, H) * 0.04;
       const glow = g.createRadialGradient(x, y, r * 0.4, x, y, r * 8), warm = mix(rgb('#fff6da'), rgb('#ffc27d'), v.gold);
       glow.addColorStop(0, css(warm, 0.85)); glow.addColorStop(0.14, css(warm, 0.4)); glow.addColorStop(1, css(warm, 0));
       g.fillStyle = glow;
@@ -109,7 +116,7 @@ const scene = (() => {
       g.fillStyle = css(mix([255, 252, 238], rgb('#ffdca6'), v.gold));
       g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
     }
-    if (v.rainbow) ['#ff6b5e', '#ffa94d', '#ffe066', '#69db7c', '#4dabf7', '#9775fa'].forEach((c, i) => { g.strokeStyle = css(rgb(c), 0.32); g.lineWidth = 7; g.beginPath(); g.arc(W * 0.42, y0 + H * 0.12, H * 0.5 - i * 7, Math.PI, 2 * Math.PI); g.stroke(); });
+    if (v.rainbow) ['#ff6b5e', '#ffa94d', '#ffe066', '#69db7c', '#4dabf7', '#9775fa'].forEach((c, i) => { g.strokeStyle = css(rgb(c), 0.32); g.lineWidth = 7; g.beginPath(); g.arc(W * (phone() ? 0.3 : 0.42), y0 + 60, y0 * (phone() ? 0.72 : 0.92) - i * 7, Math.PI, 2 * Math.PI); g.stroke(); });
     hill(g, 0, css(v.land[0]));
     hill(g, 1, css(v.land[1]));
     town(g, v);
@@ -160,7 +167,7 @@ const scene = (() => {
     ctx.globalAlpha = 1;
     // A quiet shade behind the words keeps them easy to read on a bright sky.
     const dim = v.day * ({ snow: 0.5, cloud: 0.46, fog: 0.46 }[v.sky] ?? 0.34);
-    for (const [x, y, rx, ry] of phone() ? [[W * 0.7, y0 * 0.6, W * 0.95, y0 * 0.55]] : [[W * 0.88, y0 * 0.5, W * 0.32, y0 * 0.62], [W * 0.17, y0 * 0.48, W * 0.3, y0 * 0.55]]) {
+    for (const [x, y, rx, ry] of phone() ? [[W * 0.7, y0 * 0.6, W * 0.95, y0 * 0.55]] : [[W * middle(words), y0 * 0.5, W * 0.3, y0 * 0.62], [W * middle(note), y0 * 0.52, W * 0.3, y0 * 0.62]]) {
       ctx.save(); ctx.translate(x, y); ctx.scale(rx, ry);
       const s = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
       s.addColorStop(0, `rgba(10,32,62,${dim})`); s.addColorStop(0.55, `rgba(10,32,62,${dim * 0.72})`); s.addColorStop(1, 'rgba(10,32,62,0)');

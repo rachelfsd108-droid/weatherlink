@@ -25,11 +25,11 @@ function rainOutlook(raining, hourly) {
   if (!next.length) return '';
   if (raining) {
     const dry = next.find((h, i) => i > 0 && !isWet(h) && !(next[i + 1] && isWet(next[i + 1])));
-    return dry ? `לפי התחזית, הפוגה בגשם סביב ${when(dry.t)}.` : 'לפי התחזית, הגשם ימשיך גם ביממה הקרובה.';
+    return dry ? `הפוגה בגשם צפויה ${when(dry.t)}` : 'הגשם ימשיך גם ביממה הקרובה';
   }
   const wet = next.find(isWet);
-  if (wet && wet === next[0]) return `ייתכן גשם כבר בשעה הקרובה, בסיכוי של ${wet.rainChance}%.`;
-  return wet ? `גשם צפוי סביב ${when(wet.t)}, בסיכוי של ${wet.rainChance}%.` : 'לא צפוי גשם ביממה הקרובה.';
+  if (wet && wet === next[0]) return `ייתכן גשם כבר בשעה הקרובה (${wet.rainChance}%)`;
+  return wet ? `גשם צפוי ${when(wet.t)} (${wet.rainChance}%)` : 'לא צפוי גשם ביממה הקרובה';
 }
 
 // Puts an icon and text into an element, or empties it.
@@ -40,6 +40,17 @@ let hero = null, picked = null;
 const nightly = (sky, isDay) => (isDay ? sky : { sun: 'moon', part: 'npart' }[sky] ?? sky);
 const HERO_HOURS = 25;
 
+// What comes soon, in two short lines, and the picture of the day when there is one.
+function renderNext({ current: c, hourly, ahead, photoOfDay: p, today }) {
+  const rain = rainOutlook(c?.rainRateMmH > 0, hourly), day = ahead?.find((d) => d.day > today);
+  $('soon').replaceChildren(...[rain && withIcon('li', 'umbrella', rain), day && withIcon('li', day.icon, `מחר ${day.text}, ${deg(day.minC)}\u00a0עד\u00a0${deg(day.maxC)}`)].filter(Boolean));
+  $('shot').hidden = !p;
+  if (p && $('shot').dataset.id !== String(p.id)) {
+    $('shot').dataset.id = p.id;
+    $('shot').replaceChildren(el('img', null, { src: `/photo/${p.id}`, alt: p.caption }), withIcon('span', 'camera', p.day === today ? 'תמונת היום' : 'התמונה הנבחרת'));
+  }
+  $('next').hidden = !p && !$('soon').children.length;
+}
 function renderHero(data) {
   hero = data;
   const { current: c, hourly, message } = data;
@@ -51,10 +62,12 @@ function renderHero(data) {
     $('say').textContent = message.text;
     fill('by', 'clock', ago(message.at));
   } else {
-    fill('headline', 'umbrella', c || hourly.length ? 'מה צפוי בהמשך' : 'אין נתונים כרגע');
-    $('say').textContent = rainOutlook(c?.rainRateMmH > 0, hourly);
+    const [day] = data.ahead ?? [];
+    fill('headline', day ? day.icon : 'umbrella', day ? `היום ${day.text}` : c || hourly.length ? 'מזג האוויר בביתר עילית' : 'אין נתונים כרגע');
+    $('say').textContent = '';
     fill('by', 'clock', '');
   }
+  renderNext(data);
   const next = hourly.slice(0, HERO_HOURS);
   $('ribbon').hidden = next.length < 3;
   $('hourPick').max = next.length - 1;
@@ -336,6 +349,5 @@ buttons.forEach((button) => button.addEventListener('click', () => {
 }));
 // Every page is also a button with an icon here, so nothing hides in the menu.
 $('stationLink').href = STATION_URL;
-$('options').append(...MENU.flatMap(([, links]) => links).filter(([href]) => !href.includes('#')).map(([href, name, ic]) => withIcon('a', ic, name, { href })));
 load();
 setInterval(load, 2 * 60_000);
